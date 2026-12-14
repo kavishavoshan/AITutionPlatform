@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Tests\Support\TestDatabaseGuard;
 use Tests\TestCase;
 
 class DatabaseInitializationTest extends TestCase
@@ -23,7 +24,7 @@ class DatabaseInitializationTest extends TestCase
         $this->assertSame('ai_tuition_test', $identity->db);
 
         $this->assertSame(
-            'ai_tuition_test_user@localhost',
+            TestDatabaseGuard::expectedDatabaseUser(),
             $identity->db_user
         );
     }
