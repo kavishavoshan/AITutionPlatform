@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/AiExceptions.php';
+
 final class GeminiClient
 {
     private string $apiKey;
@@ -79,22 +81,62 @@ final class GeminiClient
         );
 
         if ($response === false) {
-            throw new RuntimeException(
-                'Connection failed: ' . curl_error($curl)
+            throw new AiTransportException(
+                'Gemini connection failed.',
+                curl_errno($curl)
             );
         }
 
-        $data = json_decode(
-            $response,
-            true,
-            512,
-            JSON_THROW_ON_ERROR
-        );
-
         if ($statusCode !== 200) {
-            throw new RuntimeException(
-                'Gemini API error (' . $statusCode . '): '
-                . ($data['error']['message'] ?? 'Unknown error')
+            $errorData = json_decode($response, true);
+
+            $quotaExhausted = false;
+
+            if ($statusCode === 429) {
+                $details = $errorData['error']['details'] ?? [];
+
+                foreach ($details as $detail) {
+                    foreach ($detail['violations'] ?? [] as $violation) {
+                        $id = strtolower(
+                            $violation['quotaId'] ?? ''
+                        );
+
+                        if (
+                            str_contains($id, 'perday')
+                            || str_contains($id, 'per_day')
+                            || str_contains($id, 'daily')
+                        ) {
+                            $quotaExhausted = true;
+                        }
+                    }
+                }
+            }
+
+            throw new AiHttpException(
+                'Gemini API HTTP ' . $statusCode,
+                $statusCode,
+                $quotaExhausted
+            );
+        }
+
+        try {
+            $data = json_decode(
+                $response,
+                true,
+                512,
+                JSON_THROW_ON_ERROR
+            );
+        } catch (JsonException $e) {
+            throw new AiResponseException(
+                'Invalid Gemini JSON response.',
+                0,
+                $e
+            );
+        }
+
+        if (!is_array($data)) {
+            throw new AiResponseException(
+                'Invalid Gemini response structure.'
             );
         }
 
