@@ -17,3 +17,7 @@ export function translate(
     Object.prototype.hasOwnProperty.call(params, name) ? String(params[name]) : placeholder,
   );
 }
+
+export function isTranslationKey(value: unknown): value is TranslationKey {
+  return typeof value === "string" && Object.prototype.hasOwnProperty.call(en, value);
+}

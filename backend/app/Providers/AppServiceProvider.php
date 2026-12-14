@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Modules\Tenant\Services\TenantContext;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -11,6 +12,7 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        $this->app->scoped(TenantContext::class);
         //
     }
 
@@ -28,6 +30,27 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(
                 (int) config('api.rate_limits.guest')
             )->by('ip:'.$request->ip());
+        });
+
+        RateLimiter::for('login', function (Request $request) {
+            $email = $request->input('email');
+
+            $normalized = is_string($email)
+                ? mb_strtolower(trim($email))
+                : '';
+
+            $identity = hash(
+                'sha256',
+                $normalized.'|'.$request->ip()
+            );
+
+            return [
+                Limit::perMinute(30)
+                    ->by('login-ip:'.$request->ip()),
+
+                Limit::perMinute(5)
+                    ->by('login-identity:'.$identity),
+            ];
         });
 
         RateLimiter::for('health', function (Request $request) {

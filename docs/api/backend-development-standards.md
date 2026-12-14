@@ -312,3 +312,38 @@ AIT-013 initial implementation results:
 - Production deployment security verification.
 
 These requirements are not completed by AIT-013.
+
+## Authentication and Authorization — AIT-017
+
+The platform uses Laravel Sanctum first-party
+session-based authentication.
+
+Protected frontend APIs require:
+
+- A trusted stateful frontend origin.
+- A valid authenticated browser session.
+- An active user account.
+- CSRF protection for state-changing requests.
+- Active tenant membership for tenant-scoped endpoints.
+- Explicit permissions for protected business operations.
+
+Bearer tokens are not accepted by the first-party
+authentication endpoints.
+
+Authentication and authorization must be enforced
+by the backend independently of frontend route guards.
+
+The authorization catalog must be initialized before
+tenant provisioning:
+
+php artisan db:seed --class=AuthorizationSeeder
+
+HTTP 419 responses use the SESSION_EXPIRED error code.
+
+Authentication architecture:
+
+../architecture/authentication-authorization.md
+
+API contracts:
+
+openapi.yaml

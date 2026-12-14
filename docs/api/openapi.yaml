@@ -1,25 +1,25 @@
 openapi: 3.1.0
-
 info:
   title: AI Tuition Platform API
   version: 1.0.0
-  description: >
-    Versioned REST API for the AI-powered multi-tenant
-    tuition examination and marking platform.
+  description: 'Versioned REST API for the AI-powered multi-tenant tuition examination and marking platform.
 
+    '
 servers:
-  - url: http://localhost:8000/api/v1
-    description: Local development
-
+- url: http://localhost:8000/api/v1
+  description: Local development
 tags:
-  - name: System
-    description: System health and operational endpoints
-
+- name: System
+  description: System health and operational endpoints
+- name: Authentication
+  description: First-party session authentication
+- name: Tenant Context
+  description: Tenant membership and permissions
 paths:
   /health:
     get:
       tags:
-        - System
+      - System
       summary: Check API liveness
       operationId: getApiHealth
       security: []
@@ -33,11 +33,11 @@ paths:
             application/json:
               schema:
                 allOf:
-                  - $ref: '#/components/schemas/SuccessResponse'
-                  - type: object
-                    properties:
-                      data:
-                        $ref: '#/components/schemas/HealthData'
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/HealthData'
         '429':
           description: Rate limit exceeded
           headers:
@@ -52,6 +52,179 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '500':
           $ref: '#/components/responses/InternalError'
+  /sanctum/csrf-cookie:
+    servers:
+    - url: http://localhost:8000
+      description: Laravel application root
+    get:
+      tags:
+      - Authentication
+      summary: Initialize CSRF protection
+      operationId: initializeCsrf
+      security: []
+      description: Initializes session and CSRF cookies. Send requests with credentials enabled.
+      responses:
+        '204':
+          description: CSRF cookies initialized
+  /auth/login:
+    post:
+      tags:
+      - Authentication
+      summary: Authenticate a user
+      operationId: loginUser
+      security: []
+      responses:
+        '200':
+          $ref: '#/components/responses/UserProfileResponse'
+        '401':
+          $ref: '#/components/responses/LoginError401'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '422':
+          $ref: '#/components/responses/LoginError422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+        '500':
+          $ref: '#/components/responses/AuthError500'
+      parameters:
+      - $ref: '#/components/parameters/CsrfToken'
+      description: 'Requires a trusted stateful frontend origin (SANCTUM_STATEFUL_DOMAINS) and valid
+        CSRF cookies. The email is trimmed and lower-cased before validation. Regenerates the session
+        on login. Invalid credentials and login attempts from an already authenticated session are
+        rejected with HTTP 422, not 401. Throttled to 30 requests per minute per IP and 5 per minute
+        per email and IP.'
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+  /auth/logout:
+    post:
+      tags:
+      - Authentication
+      summary: Invalidate the authenticated session
+      operationId: logoutUser
+      description: Logs out the web guard, invalidates the session and regenerates the CSRF token.
+        Returns 401 when no authenticated session exists.
+      security:
+      - SessionCookie: []
+      responses:
+        '200':
+          description: Signed out successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      type: 'null'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/AuthError403'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+        '500':
+          $ref: '#/components/responses/AuthError500'
+      parameters:
+      - $ref: '#/components/parameters/CsrfToken'
+  /auth/me:
+    get:
+      tags:
+      - Authentication
+      summary: Retrieve the authenticated user
+      operationId: getCurrentUser
+      security:
+      - SessionCookie: []
+      responses:
+        '200':
+          $ref: '#/components/responses/UserProfileResponse'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/AuthError403'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+        '500':
+          $ref: '#/components/responses/AuthError500'
+  /auth/tenants:
+    get:
+      tags:
+      - Authentication
+      summary: List accessible tenants
+      operationId: getUserTenants
+      security:
+      - SessionCookie: []
+      responses:
+        '200':
+          description: Accessible tenant memberships
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/TenantSummary'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/AuthError403'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+        '500':
+          $ref: '#/components/responses/AuthError500'
+  /tenants/{tenantSlug}/auth/context:
+    get:
+      tags:
+      - Tenant Context
+      summary: Retrieve authorized tenant context
+      operationId: getTenantContext
+      description: 'Resolves the tenant from the slug and the authenticated user''s active membership.
+        Returns 404 for malformed slugs, unknown tenants, tenants that are not active (suspended or
+        closed) and memberships that are disabled or inactive. Tenant identifiers supplied by clients
+        are never trusted. Roles and permissions are tenant-scoped, sorted and exclude platform.*
+        permissions.'
+      security:
+      - SessionCookie: []
+      responses:
+        '200':
+          description: Active tenant context and permissions
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/TenantContext'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/AuthError403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+        '500':
+          $ref: '#/components/responses/AuthError500'
+      parameters:
+      - name: tenantSlug
+        in: path
+        required: true
+        description: Tenant slug (lowercase letters, digits and single hyphens).
+        schema:
+          $ref: '#/components/schemas/TenantSlug'
 
 components:
   headers:
@@ -59,19 +232,17 @@ components:
       description: Server-generated request correlation ID
       schema:
         $ref: '#/components/schemas/RequestId'
-
   schemas:
     RequestId:
       type: string
-      pattern: '^[0-7][0-9A-HJKMNP-TV-Z]{25}$'
-
+      pattern: ^[0-7][0-9A-HJKMNP-TV-Z]{25}$
     HealthData:
       type: object
       required:
-        - status
-        - service
-        - api_version
-        - timestamp
+      - status
+      - service
+      - api_version
+      - timestamp
       properties:
         status:
           type: string
@@ -85,16 +256,15 @@ components:
         timestamp:
           type: string
           format: date-time
-
     SuccessResponse:
       type: object
       required:
-        - success
-        - message
-        - data
-        - meta
-        - errors
-        - request_id
+      - success
+      - message
+      - data
+      - meta
+      - errors
+      - request_id
       properties:
         success:
           type: boolean
@@ -103,21 +273,22 @@ components:
           type: string
         data: {}
         meta:
-          type: [object, 'null']
+          type:
+          - object
+          - 'null'
         errors:
           type: 'null'
         request_id:
           $ref: '#/components/schemas/RequestId'
-
     ErrorResponse:
       type: object
       required:
-        - success
-        - message
-        - data
-        - meta
-        - errors
-        - request_id
+      - success
+      - message
+      - data
+      - meta
+      - errors
+      - request_id
       properties:
         success:
           type: boolean
@@ -131,30 +302,31 @@ components:
         errors:
           type: object
           required:
-            - code
-            - fields
+          - code
+          - fields
           properties:
             code:
               type: string
             fields:
-              type: [object, 'null']
+              type:
+              - object
+              - 'null'
               additionalProperties:
                 type: array
                 items:
                   type: string
         request_id:
           $ref: '#/components/schemas/RequestId'
-
     Pagination:
       type: object
       required:
-        - current_page
-        - per_page
-        - total
-        - last_page
-        - from
-        - to
-        - has_more_pages
+      - current_page
+      - per_page
+      - total
+      - last_page
+      - from
+      - to
+      - has_more_pages
       properties:
         current_page:
           type: integer
@@ -170,12 +342,142 @@ components:
           type: integer
           minimum: 1
         from:
-          type: [integer, 'null']
+          type:
+          - integer
+          - 'null'
         to:
-          type: [integer, 'null']
+          type:
+          - integer
+          - 'null'
         has_more_pages:
           type: boolean
-
+    PublicId:
+      type: string
+      pattern: ^[0-7][0-9A-HJKMNP-TV-Z]{25}$
+    LoginRequest:
+      type: object
+      required:
+      - email
+      - password
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        password:
+          type: string
+          format: password
+          minLength: 1
+          maxLength: 1024
+          writeOnly: true
+    TenantSlug:
+      type: string
+      maxLength: 80
+      pattern: ^[a-z0-9]+(?:-[a-z0-9]+)*$
+    TenantIdentity:
+      type: object
+      required:
+      - public_id
+      - name
+      - slug
+      properties:
+        public_id:
+          $ref: '#/components/schemas/PublicId'
+        name:
+          type: string
+        slug:
+          $ref: '#/components/schemas/TenantSlug'
+    TenantSummary:
+      allOf:
+      - $ref: '#/components/schemas/TenantIdentity'
+      - type: object
+        required:
+        - membership_public_id
+        properties:
+          membership_public_id:
+            $ref: '#/components/schemas/PublicId'
+    UserProfile:
+      type: object
+      required:
+      - public_id
+      - name
+      - email
+      - email_verified
+      - platform_roles
+      - platform_permissions
+      - tenants
+      properties:
+        public_id:
+          $ref: '#/components/schemas/PublicId'
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        email_verified:
+          type: boolean
+        platform_roles:
+          type: array
+          items:
+            type: string
+            enum:
+            - platform_admin
+        platform_permissions:
+          type: array
+          description: Platform-scoped permissions only (platform.*).
+          items:
+            type: string
+            pattern: ^platform\.
+        tenants:
+          type: array
+          description: Active memberships in active tenants for an active user, ordered by tenant
+            name.
+          items:
+            $ref: '#/components/schemas/TenantSummary'
+    TenantContext:
+      type: object
+      required:
+      - tenant
+      - membership_public_id
+      - roles
+      - permissions
+      properties:
+        tenant:
+          $ref: '#/components/schemas/TenantIdentity'
+        membership_public_id:
+          $ref: '#/components/schemas/PublicId'
+        roles:
+          type: array
+          items:
+            type: string
+            enum:
+            - tenant_owner
+            - tutor
+            - student
+        permissions:
+          type: array
+          description: Tenant-scoped permissions for the current membership; never includes platform.*
+            permissions.
+          items:
+            type: string
+    ValidationErrorResponse:
+      allOf:
+      - $ref: '#/components/schemas/ErrorResponse'
+      - type: object
+        properties:
+          message:
+            const: Validation failed.
+          errors:
+            type: object
+            properties:
+              code:
+                const: VALIDATION_ERROR
+              fields:
+                type: object
+                additionalProperties:
+                  type: array
+                  items:
+                    type: string
   responses:
     InternalError:
       description: Unexpected internal error
@@ -186,3 +488,128 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
+    UserProfileResponse:
+      description: Authenticated user profile
+      content:
+        application/json:
+          schema:
+            allOf:
+            - $ref: '#/components/schemas/SuccessResponse'
+            - type: object
+              properties:
+                data:
+                  $ref: '#/components/schemas/UserProfile'
+    AuthError401:
+      description: 'Authentication required: no authenticated session, inactive user, request not
+        from a trusted stateful origin, or a bearer token was supplied (errors.code UNAUTHENTICATED).'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    AuthError403:
+      description: Access denied
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    AuthError404:
+      description: Resource not found, or the tenant is unknown, not active, or not accessible
+        through an active membership
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    AuthError419:
+      description: Session expired or CSRF token invalid
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    LoginError401:
+      description: Request is not from a trusted stateful frontend origin, has no session, or supplied
+        a bearer token. Invalid credentials do not return 401 (see 422).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    LoginError422:
+      description: 'Login rejected with errors.code VALIDATION_ERROR. Three cases are distinguished
+        by errors.fields: field validation failures (email and/or password), invalid credentials or
+        inactive account (email: "The provided credentials are invalid."), and an already
+        authenticated session (email: "Please log out before signing in again.").'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ValidationErrorResponse'
+          examples:
+            invalidCredentials:
+              summary: Invalid credentials or inactive account
+              value:
+                success: false
+                message: Validation failed.
+                data: null
+                meta: null
+                errors:
+                  code: VALIDATION_ERROR
+                  fields:
+                    email:
+                    - The provided credentials are invalid.
+                request_id: 01KCEXAMPPE0000000000000AA
+            alreadyAuthenticated:
+              summary: Session is already authenticated
+              value:
+                success: false
+                message: Validation failed.
+                data: null
+                meta: null
+                errors:
+                  code: VALIDATION_ERROR
+                  fields:
+                    email:
+                    - Please log out before signing in again.
+                request_id: 01KCEXAMPPE0000000000000AA
+            fieldValidation:
+              summary: Missing or invalid fields
+              value:
+                success: false
+                message: Validation failed.
+                data: null
+                meta: null
+                errors:
+                  code: VALIDATION_ERROR
+                  fields:
+                    email:
+                    - The email field is required.
+                    password:
+                    - The password field is required.
+                request_id: 01KCEXAMPPE0000000000000AA
+    AuthError429:
+      description: Rate limit exceeded
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+    AuthError500:
+      description: Unexpected server error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+  securitySchemes:
+    SessionCookie:
+      type: apiKey
+      in: cookie
+      name: ai_tuition_session
+      description: Encrypted HttpOnly first-party session cookie.
+  parameters:
+    CsrfToken:
+      name: X-XSRF-TOKEN
+      in: header
+      required: true
+      description: URL-decoded value of the XSRF-TOKEN cookie.
+      schema:
+        type: string
