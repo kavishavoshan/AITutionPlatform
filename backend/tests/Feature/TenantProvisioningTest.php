@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Modules\Tenant\Enums\PublicationMode;
 use App\Modules\Tenant\Enums\TenantStatus;
 use App\Modules\Tenant\Services\TenantProvisioningService;
+use Database\Seeders\AuthorizationSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
@@ -17,6 +18,13 @@ use Tests\TestCase;
 class TenantProvisioningTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->seed(AuthorizationSeeder::class);
+    }
 
     public function test_tenant_can_be_provisioned(): void
     {

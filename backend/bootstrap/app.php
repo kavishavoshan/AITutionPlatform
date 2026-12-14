@@ -1,14 +1,21 @@
 <?php
 
 use App\Http\Middleware\RequestIdMiddleware;
+use App\Modules\Auth\Middleware\EnsureActiveUser;
+use App\Modules\Auth\Middleware\EnsureSessionAuthentication;
+use App\Modules\Auth\Middleware\EnsureStatefulRequest;
+use App\Modules\Auth\Middleware\RequirePlatformPermission;
+use App\Modules\Auth\Middleware\RequireTenantPermission;
 use App\Modules\Tenant\Middleware\ResolveTenantMiddleware;
 use App\Support\Api\ApiExceptionRenderer;
 use App\Support\Api\RequestId;
+use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
+use Illuminate\Routing\Middleware\ThrottleRequests;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -20,6 +27,23 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->prepend(RequestIdMiddleware::class);
 
+        $middleware->statefulApi();
+
+        $middleware->prependToPriorityList(
+            AuthenticatesRequests::class,
+            EnsureStatefulRequest::class,
+        );
+
+        $middleware->prependToPriorityList(
+            ThrottleRequests::class,
+            EnsureSessionAuthentication::class,
+        );
+
+        $middleware->prependToPriorityList(
+            ThrottleRequests::class,
+            EnsureActiveUser::class,
+        );
+
         $middleware->prependToPriorityList(
             SubstituteBindings::class,
             ResolveTenantMiddleware::class,
@@ -27,6 +51,12 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias([
             'tenant' => ResolveTenantMiddleware::class,
+            'auth.active' => EnsureActiveUser::class,
+            'auth.session-only' => EnsureSessionAuthentication::class,
+            'auth.stateful' => EnsureStatefulRequest::class,
+            'permission.tenant' => RequireTenantPermission::class,
+            'permission.platform' => RequirePlatformPermission::class,
+
         ]);
 
         $middleware->redirectGuestsTo(

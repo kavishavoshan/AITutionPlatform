@@ -58,6 +58,14 @@ jobs:
       QUEUE_CONNECTION: sync
       MAIL_MAILER: array
       BCRYPT_ROUNDS: 4
+      SANCTUM_STATEFUL_DOMAINS: "localhost:3000,localhost:3100"
+      CORS_ALLOWED_ORIGINS: "http://localhost:3000,http://localhost:3100"
+      SESSION_DOMAIN: "null"
+      SESSION_SECURE_COOKIE: "false"
+      SESSION_HTTP_ONLY: "true"
+      SESSION_SAME_SITE: "lax"
+      SESSION_ENCRYPT: "true"
+      SESSION_COOKIE: ai_tuition_session
 
     steps:
       - name: Checkout repository

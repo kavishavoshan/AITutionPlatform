@@ -6,6 +6,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Modules\Tenant\Services\TenantContext;
 use App\Modules\Tenant\Services\TenantProvisioningService;
+use Database\Seeders\AuthorizationSeeder;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -14,6 +15,13 @@ use Tests\TestCase;
 class TenantHardeningTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->seed(AuthorizationSeeder::class);
+    }
 
     private function provisionTenant(): Tenant
     {

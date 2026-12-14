@@ -8,6 +8,7 @@ use App\Modules\Tenant\Enums\MembershipStatus;
 use App\Modules\Tenant\Enums\TenantStatus;
 use App\Modules\Tenant\Services\TenantContext;
 use App\Modules\Tenant\Services\TenantProvisioningService;
+use Database\Seeders\AuthorizationSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
 use RuntimeException;
@@ -24,6 +25,8 @@ class TenantMiddlewareTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        $this->seed(AuthorizationSeeder::class);
 
         $this->owner = User::factory()->create();
 
