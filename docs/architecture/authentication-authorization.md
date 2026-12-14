@@ -192,13 +192,19 @@ Rate-limited requests return HTTP 429.
 
 | HTTP Status | Meaning |
 |---|---|
-| 401 | Authentication required or invalid credentials |
+| 401 | Authentication required (no session, inactive user, untrusted origin or bearer token) |
 | 403 | Access denied |
 | 404 | Resource or accessible tenant not found |
 | 419 | Session expired or CSRF token invalid |
-| 422 | Validation failure |
+| 422 | Validation failure, invalid login credentials, or login attempted while already authenticated |
 | 429 | Rate limit exceeded |
 | 500 | Unexpected server error |
+
+Login failures are returned as HTTP 422 with errors.code
+VALIDATION_ERROR and a message in errors.fields.email:
+"The provided credentials are invalid." for wrong credentials
+or an inactive account, and "Please log out before signing in
+again." when the session is already authenticated.
 
 API errors use the standard response envelope:
 
@@ -306,8 +312,10 @@ audit or production readiness certification.
 The following items are not completed by the current
 backend implementation:
 
-- Frontend authentication integration
-- Browser-based end-to-end authentication tests
+- Frontend authentication integration: implemented in AIT-018
+  (docs/frontend/authentication-authorization-integration.md)
+- Browser-based end-to-end authentication tests: implemented in
+  AIT-018 (mocked and local real-backend suites)
 - Password change and password reset workflows
 - Public tutor registration
 - Email verification workflow
@@ -325,5 +333,5 @@ authorization foundation for the initial tuition deployment
 and future multi-tenant SaaS expansion.
 
 Backend implementation is locally verified.
-Frontend integration and production release validation
-remain separate outstanding activities.
+Frontend integration was completed and verified locally in AIT-018.
+Production release validation remains outstanding.

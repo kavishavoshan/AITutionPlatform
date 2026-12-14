@@ -267,6 +267,10 @@ The current frontend does not implement authentication,
 tenant resolution, business modules or live Laravel API
 integration.
 
+Update (AIT-018): authentication, tenant context management and
+frontend route protection are now implemented. See
+docs/frontend/authentication-authorization-integration.md.
+
 ## 17. Deferred Implementation
 
 - Backend API response integration
