@@ -1,0 +1,188 @@
+openapi: 3.1.0
+
+info:
+  title: AI Tuition Platform API
+  version: 1.0.0
+  description: >
+    Versioned REST API for the AI-powered multi-tenant
+    tuition examination and marking platform.
+
+servers:
+  - url: http://localhost:8000/api/v1
+    description: Local development
+
+tags:
+  - name: System
+    description: System health and operational endpoints
+
+paths:
+  /health:
+    get:
+      tags:
+        - System
+      summary: Check API liveness
+      operationId: getApiHealth
+      security: []
+      responses:
+        '200':
+          description: API is operational
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/HealthData'
+        '429':
+          description: Rate limit exceeded
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+components:
+  headers:
+    RequestId:
+      description: Server-generated request correlation ID
+      schema:
+        $ref: '#/components/schemas/RequestId'
+
+  schemas:
+    RequestId:
+      type: string
+      pattern: '^[0-7][0-9A-HJKMNP-TV-Z]{25}$'
+
+    HealthData:
+      type: object
+      required:
+        - status
+        - service
+        - api_version
+        - timestamp
+      properties:
+        status:
+          type: string
+          const: healthy
+        service:
+          type: string
+          const: ai-tuition-api
+        api_version:
+          type: string
+          const: v1
+        timestamp:
+          type: string
+          format: date-time
+
+    SuccessResponse:
+      type: object
+      required:
+        - success
+        - message
+        - data
+        - meta
+        - errors
+        - request_id
+      properties:
+        success:
+          type: boolean
+          const: true
+        message:
+          type: string
+        data: {}
+        meta:
+          type: [object, 'null']
+        errors:
+          type: 'null'
+        request_id:
+          $ref: '#/components/schemas/RequestId'
+
+    ErrorResponse:
+      type: object
+      required:
+        - success
+        - message
+        - data
+        - meta
+        - errors
+        - request_id
+      properties:
+        success:
+          type: boolean
+          const: false
+        message:
+          type: string
+        data:
+          type: 'null'
+        meta:
+          type: 'null'
+        errors:
+          type: object
+          required:
+            - code
+            - fields
+          properties:
+            code:
+              type: string
+            fields:
+              type: [object, 'null']
+              additionalProperties:
+                type: array
+                items:
+                  type: string
+        request_id:
+          $ref: '#/components/schemas/RequestId'
+
+    Pagination:
+      type: object
+      required:
+        - current_page
+        - per_page
+        - total
+        - last_page
+        - from
+        - to
+        - has_more_pages
+      properties:
+        current_page:
+          type: integer
+          minimum: 1
+        per_page:
+          type: integer
+          minimum: 1
+          maximum: 100
+        total:
+          type: integer
+          minimum: 0
+        last_page:
+          type: integer
+          minimum: 1
+        from:
+          type: [integer, 'null']
+        to:
+          type: [integer, 'null']
+        has_more_pages:
+          type: boolean
+
+  responses:
+    InternalError:
+      description: Unexpected internal error
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
