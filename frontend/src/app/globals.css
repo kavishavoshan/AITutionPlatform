@@ -128,3 +128,67 @@
     @apply font-sans;
   }
 }
+
+/* AI Tuition Platform semantic design tokens */
+
+:root {
+  --primary: #2563eb;
+  --primary-foreground: #ffffff;
+
+  --success: #15803d;
+  --success-foreground: #ffffff;
+
+  --warning: #b45309;
+  --warning-foreground: #ffffff;
+
+  --info: #0369a1;
+  --info-foreground: #ffffff;
+
+  --app-page-padding: 1rem;
+  --app-section-gap: 1.5rem;
+  --app-content-width: 90rem;
+}
+
+.dark {
+  --primary: #2563eb;
+  --primary-foreground: #ffffff;
+
+  --success: #4ade80;
+  --success-foreground: #052e16;
+
+  --warning: #fbbf24;
+  --warning-foreground: #451a03;
+
+  --info: #38bdf8;
+  --info-foreground: #082f49;
+}
+
+@theme inline {
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+
+  --font-sinhala: var(--font-noto-sans-sinhala);
+}
+
+:lang(si) {
+  font-family: var(--font-noto-sans-sinhala), var(--font-geist-sans), sans-serif;
+  line-height: 1.7;
+}
+
+@media (min-width: 768px) {
+  :root {
+    --app-page-padding: 1.5rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  :root {
+    --app-page-padding: 2rem;
+  }
+}
