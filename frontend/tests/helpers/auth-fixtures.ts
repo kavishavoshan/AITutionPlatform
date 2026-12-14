@@ -22,6 +22,7 @@ export function makeUser(overrides: Partial<CurrentUser> = {}): CurrentUser {
     name: "Nimal Perera",
     email: "nimal@example.com",
     email_verified: true,
+    must_change_password: false,
     platform_roles: [],
     platform_permissions: [],
     tenants: [TENANT_A],

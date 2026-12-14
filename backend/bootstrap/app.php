@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\RequestIdMiddleware;
 use App\Modules\Auth\Middleware\EnsureActiveUser;
+use App\Modules\Auth\Middleware\EnsurePasswordIsCurrent;
 use App\Modules\Auth\Middleware\EnsureSessionAuthentication;
 use App\Modules\Auth\Middleware\EnsureStatefulRequest;
 use App\Modules\Auth\Middleware\RequirePlatformPermission;
@@ -45,6 +46,11 @@ return Application::configure(basePath: dirname(__DIR__))
         );
 
         $middleware->prependToPriorityList(
+            ThrottleRequests::class,
+            EnsurePasswordIsCurrent::class,
+        );
+
+        $middleware->prependToPriorityList(
             SubstituteBindings::class,
             ResolveTenantMiddleware::class,
         );
@@ -52,6 +58,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'tenant' => ResolveTenantMiddleware::class,
             'auth.active' => EnsureActiveUser::class,
+            'auth.password-current' => EnsurePasswordIsCurrent::class,
             'auth.session-only' => EnsureSessionAuthentication::class,
             'auth.stateful' => EnsureStatefulRequest::class,
             'permission.tenant' => RequireTenantPermission::class,

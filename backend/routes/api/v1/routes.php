@@ -8,3 +8,5 @@ Route::get('/health', HealthController::class)
     ->name('health');
 
 require __DIR__.'/auth.php';
+require __DIR__.'/tenant.php';
+require __DIR__.'/platform.php';

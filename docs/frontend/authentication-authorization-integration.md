@@ -507,6 +507,15 @@ Frontend configuration
 - Password change and reset, registration, email verification and
   user/role management are out of scope (backend not available).
 
+## 18a. Forced password change (AIT-020)
+
+`must_change_password` is part of the current-user profile. If it is
+true, RequireAuth redirects every protected route to
+`/change-password?returnTo=...`. After a successful change the session
+is revalidated and the user continues to the return URL. A 403
+`PASSWORD_CHANGE_REQUIRED` from any API also triggers session
+revalidation. The page is also available from the user menu.
+
 ## 19. Guidance for business modules
 
 - Add a route under /t/[tenantSlug]/[workspace]/<module>. It then
@@ -522,3 +531,10 @@ Frontend configuration
 - Use the shared apiClient. It already handles credentials, CSRF and
   global 401/419 handling. Do not retry state-changing mutations
   automatically.
+- Build tenant mutations with `useTenantMutation`
+  (src/hooks/tenant-admin/use-tenant-mutation.ts). It binds the request
+  and its cache writes to the tenant that was active when the mutation
+  started, and skips cache writes after a session change.
+- For paginated lists use `parsePaginatedApiResponse` and
+  `DataPagination`. Use a dedicated route segment with
+  `TenantModuleGate` for each module page.

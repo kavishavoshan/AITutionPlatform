@@ -11,6 +11,8 @@ final class Pagination
                 'sometimes',
                 'integer',
                 'min:1',
+                // Bounds OFFSET scans on paginated lists.
+                'max:10000',
             ],
             'per_page' => [
                 'sometimes',

@@ -30,6 +30,7 @@ export interface MockUser {
   email: string;
   password: string;
   platformAdmin?: boolean;
+  mustChangePassword?: boolean;
   tenants: MockTenant[];
 }
 
@@ -135,6 +136,7 @@ function profile(user: MockUser) {
     name: user.name,
     email: user.email,
     email_verified: true,
+    must_change_password: user.mustChangePassword === true,
     platform_roles: user.platformAdmin ? ["platform_admin"] : [],
     platform_permissions: user.platformAdmin
       ? ["platform.tenants.manage", "platform.tenants.view", "platform.usage.view"]
@@ -154,16 +156,39 @@ export interface RecordedCall {
   headers: Record<string, string>;
 }
 
+export type MockExtension = (args: {
+  backend: MockBackend;
+  route: Route;
+  request: Request;
+  path: string;
+  method: string;
+  user: MockUser;
+}) => Promise<boolean>;
+
+export function mockEnvelope(data: unknown, message = "Request completed successfully.") {
+  return envelope(data, message);
+}
+
+export function mockError(
+  code: string,
+  message: string,
+  fields: Record<string, string[]> | null = null,
+) {
+  return errorBody(code, message, fields);
+}
+
 export class MockBackend {
   sessionUser: MockUser | null = null;
   csrfToken: string | null = null;
   calls: RecordedCall[] = [];
+  /** Additional route handlers (return true when handled). */
+  extensions: MockExtension[] = [];
   /** Optional per-path overrides, e.g. to simulate failures. */
   overrides = new Map<string, (route: Route, request: Request) => Promise<void>>();
 
   constructor(
     private readonly context: BrowserContext,
-    private readonly users: MockUser[] = Object.values(USERS),
+    readonly users: MockUser[] = [...Object.values(USERS)],
   ) {}
 
   async install() {
@@ -193,14 +218,14 @@ export class MockBackend {
           "access-control-allow-origin": origin,
           "access-control-allow-credentials": "true",
           "access-control-allow-headers": "accept, content-type, x-xsrf-token, x-requested-with",
-          "access-control-allow-methods": "GET, POST, OPTIONS",
+          "access-control-allow-methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
           "access-control-expose-headers": "X-Request-ID, Retry-After",
           vary: "Origin",
         }
       : {};
   }
 
-  private async json(route: Route, request: Request, status: number, body: unknown, extra = {}) {
+  async json(route: Route, request: Request, status: number, body: unknown, extra = {}) {
     await route.fulfill({
       status,
       contentType: "application/json",
@@ -209,7 +234,7 @@ export class MockBackend {
     });
   }
 
-  private requireCsrf(request: Request): boolean {
+  requireCsrf(request: Request): boolean {
     const header = request.headers()["x-xsrf-token"];
 
     return this.csrfToken !== null && header === encodeURIComponent(this.csrfToken);
@@ -299,6 +324,12 @@ export class MockBackend {
 
     if (path === "/auth/tenants" && method === "GET") {
       return this.json(route, request, 200, envelope(profile(user).tenants));
+    }
+
+    for (const extension of this.extensions) {
+      if (await extension({ backend: this, route, request, path, method, user })) {
+        return;
+      }
     }
 
     const contextMatch = path.match(/^\/tenants\/([^/]+)\/auth\/context$/);

@@ -18,6 +18,7 @@ final class UserProfileService
             'name' => $user->name,
             'email' => $user->email,
             'email_verified' => $user->email_verified_at !== null,
+            'must_change_password' => (bool) $user->must_change_password,
             'platform_roles' => $this->permissions
                 ->platformRoles($user),
             'platform_permissions' => $this->permissions

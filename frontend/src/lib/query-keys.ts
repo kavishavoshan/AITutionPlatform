@@ -13,6 +13,14 @@ export const queryKeys = {
       ["auth", "user", userId, "tenant-context", tenantSlug] as const,
   },
 
+  /** Platform administration data, scoped to the signed-in user. */
+  platform: {
+    tenants: (userId: string, filters: Record<string, unknown> = {}) =>
+      ["platform", userId, "tenants", "list", filters] as const,
+    tenant: (userId: string, tenantPublicId: string) =>
+      ["platform", userId, "tenants", "detail", tenantPublicId] as const,
+  },
+
   tenant: (tenantId: string) => ["tenant", tenantId] as const,
 
   tenantResource: (tenantId: string, resource: string) => ["tenant", tenantId, resource] as const,

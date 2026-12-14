@@ -7,6 +7,7 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Validation\Rules\Password;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -18,6 +19,12 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Password policy for administrator-created and self-changed passwords.
+        Password::defaults(fn () => Password::min(12)
+            ->max(1024)
+            ->mixedCase()
+            ->numbers());
+
         RateLimiter::for('api', function (Request $request) {
             $user = $request->user();
 
@@ -30,6 +37,24 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(
                 (int) config('api.rate_limits.guest')
             )->by('ip:'.$request->ip());
+        });
+
+        // Account creation also reveals whether an email address is in use
+        // (409 ACCOUNT_EXISTS), so it is limited per user and per tenant.
+        RateLimiter::for('tenant-user-create', function (Request $request) {
+            $userKey = $request->user()?->getAuthIdentifier() ?? $request->ip();
+            $tenantKey = (string) $request->route('tenantSlug');
+
+            return [
+                Limit::perMinute(10)->by('user-create-user:'.$userKey),
+                Limit::perHour(60)->by('user-create-tenant:'.$tenantKey),
+            ];
+        });
+
+        RateLimiter::for('password-change', function (Request $request) {
+            return Limit::perMinute(6)->by(
+                'password-change:'.($request->user()?->getAuthIdentifier() ?? $request->ip())
+            );
         });
 
         RateLimiter::for('login', function (Request $request) {

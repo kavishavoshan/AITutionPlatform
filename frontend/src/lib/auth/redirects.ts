@@ -3,6 +3,7 @@ import type { SessionEndReason } from "@/types/auth";
 export const LOGIN_PATH = "/login";
 export const WORKSPACES_PATH = "/workspaces";
 export const PLATFORM_ADMIN_PATH = "/platform-admin";
+export const CHANGE_PASSWORD_PATH = "/change-password";
 
 export const RETURN_TO_PARAM = "returnTo";
 export const REASON_PARAM = "reason";

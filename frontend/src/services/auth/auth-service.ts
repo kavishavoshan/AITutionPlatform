@@ -77,3 +77,16 @@ export async function getTenantContext(
 
   return parsed.data;
 }
+
+export interface ChangePasswordPayload {
+  current_password: string;
+  password: string;
+  password_confirmation: string;
+}
+
+/** Changes the signed-in user's password (also clears a pending forced change). */
+export async function changePassword(payload: ChangePasswordPayload): Promise<void> {
+  const response = await apiClient.put<unknown>("/auth/password", payload);
+
+  parseApiResponse(response.data, logoutDataSchema);
+}

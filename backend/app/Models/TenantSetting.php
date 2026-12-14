@@ -11,6 +11,11 @@ class TenantSetting extends Model
     protected $fillable = [
         'timezone',
         'locale',
+        'description',
+        'contact_email',
+        'contact_phone',
+        'brand_primary_color',
+        'brand_tagline',
         'publication_mode',
         'publication_enabled',
         'upload_limits',
