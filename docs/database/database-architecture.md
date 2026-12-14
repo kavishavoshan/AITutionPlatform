@@ -1,7 +1,7 @@
 # AI Tuition Platform — Database Architecture
 
-**Document:** AIT-DOC-004 | **Task:** AIT-010 | **Version:** 1.0  
-**Date:** 2026-12-14 | **Status:** Proposed design, pending implementation review  
+**Document:** AIT-DOC-004 | **Task:** AIT-010 | **Version:** 1.0
+**Date:** 2026-12-14 | **Status:** Proposed design, pending implementation review
 **Baseline:** AIT-DOC-002 Phase 1 SRS; AIT-DOC-003 System Architecture; Mr. Thilina quotation dated 2026-12-14.
 
 ## 1. Scope and objectives
