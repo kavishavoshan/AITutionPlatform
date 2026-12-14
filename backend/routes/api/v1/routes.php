@@ -6,3 +6,5 @@ use Illuminate\Support\Facades\Route;
 Route::get('/health', HealthController::class)
     ->middleware('throttle:health')
     ->name('health');
+
+require __DIR__.'/auth.php';

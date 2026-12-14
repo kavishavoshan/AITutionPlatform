@@ -5,6 +5,8 @@ namespace App\Modules\Tenant\Services;
 use App\Models\Tenant;
 use App\Models\TenantMembership;
 use App\Models\User;
+use App\Modules\Auth\Enums\RoleCode;
+use App\Modules\Auth\Services\RoleAssignmentService;
 use App\Modules\Tenant\Enums\MembershipStatus;
 use App\Modules\Tenant\Enums\PublicationMode;
 use App\Modules\Tenant\Enums\TenantStatus;
@@ -86,6 +88,12 @@ final class TenantProvisioningService
             $membership->tenant()->associate($tenant);
             $membership->user()->associate($user);
             $membership->save();
+
+            app(RoleAssignmentService::class)
+                ->assignTenantRole(
+                    $membership,
+                    RoleCode::TenantOwner
+                );
 
             return $tenant->load([
                 'settings',

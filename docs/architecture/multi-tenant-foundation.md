@@ -367,3 +367,32 @@ No new external package is required.
 - GitHub CI validation pending.
 - Pull request merge pending.
 
+
+## Authentication Integration — AIT-017
+
+The multi-tenant foundation is integrated with the
+authentication and authorization module.
+
+Tenant provisioning now assigns the tenant_owner role
+to the initial active membership within the provisioning
+transaction.
+
+The authorization catalog must exist before provisioning.
+
+Authenticated users may retrieve their active tenant
+memberships through the authentication API.
+
+Tenant context is resolved using the requested slug,
+authenticated user and active membership.
+
+Platform roles do not automatically grant tenant access.
+
+Tenant permissions are evaluated against the current
+authorized membership.
+
+Resource-level authorization and student ownership
+checks remain mandatory for future business modules.
+
+See authentication-authorization.md for authentication
+flows, role definitions, API integration and security
+requirements.

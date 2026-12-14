@@ -32,6 +32,27 @@ class AppServiceProvider extends ServiceProvider
             )->by('ip:'.$request->ip());
         });
 
+        RateLimiter::for('login', function (Request $request) {
+            $email = $request->input('email');
+
+            $normalized = is_string($email)
+                ? mb_strtolower(trim($email))
+                : '';
+
+            $identity = hash(
+                'sha256',
+                $normalized.'|'.$request->ip()
+            );
+
+            return [
+                Limit::perMinute(30)
+                    ->by('login-ip:'.$request->ip()),
+
+                Limit::perMinute(5)
+                    ->by('login-identity:'.$identity),
+            ];
+        });
+
         RateLimiter::for('health', function (Request $request) {
             return Limit::perMinute(
                 (int) config('api.rate_limits.health')
