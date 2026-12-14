@@ -1,5 +1,7 @@
 "use client";
 
+import { LocaleProvider } from "@/providers/locale-provider";
+
 import type { ReactNode } from "react";
 
 import { Toaster } from "@/components/ui/sonner";
@@ -10,12 +12,14 @@ import { ThemeProvider } from "@/providers/theme-provider";
 export function AppProviders({ children }: { children: ReactNode }) {
   return (
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
-      <QueryProvider>
-        <TooltipProvider>
-          {children}
-          <Toaster position="top-right" richColors />
-        </TooltipProvider>
-      </QueryProvider>
+      <LocaleProvider>
+        <QueryProvider>
+          <TooltipProvider>
+            {children}
+            <Toaster position="top-right" richColors />
+          </TooltipProvider>
+        </QueryProvider>
+      </LocaleProvider>
     </ThemeProvider>
   );
 }
