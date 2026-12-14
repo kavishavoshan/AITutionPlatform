@@ -58,10 +58,10 @@ package-lock.json.
     frontend/
       src/
         app/
-          (auth)/
-          tutor/
-          student/
+          (auth)/login/
+          (workspace)/workspaces/
           platform-admin/
+          t/[tenantSlug]/[workspace]/
         components/
           common/
             pagination/
@@ -343,9 +343,14 @@ certification.
 
 ## 18. Authentication and Tenant Security
 
-Authentication will be implemented in AIT-017.
+Backend authentication (AIT-017) and the tenant foundation (AIT-016)
+are integrated into the frontend by AIT-018. See:
 
-Tenant foundation will be implemented in AIT-016.
+    docs/frontend/authentication-authorization-integration.md
+
+Tenant-scoped pages live under /t/[tenantSlug]/[workspace] and must
+use the backend-validated tenant context (useActiveTenant), the
+permission helpers and tenant-scoped query keys described there.
 
 Frontend access checks improve user experience but must never
 replace backend authorization.
@@ -368,6 +373,8 @@ Supported environment variables:
 - NEXT_PUBLIC_APP_NAME
 - NEXT_PUBLIC_APP_URL
 - NEXT_PUBLIC_API_URL
+- NEXT_PUBLIC_BACKEND_URL (optional; Laravel root for Sanctum,
+  defaults to the origin of NEXT_PUBLIC_API_URL)
 
 NEXT_PUBLIC variables are visible to the browser.
 
@@ -465,8 +472,8 @@ The temporary development health page was removed.
 
 ## 24. Known Limitations
 
-- Authentication is not yet implemented.
-- Backend tenant isolation is not yet implemented.
+- Authentication and tenant access were implemented in AIT-018;
+  see the integration document for their limitations.
 - Business module interfaces are not yet implemented.
 - Full browser-based language switching tests are pending.
 - Live API disconnection and recovery testing is unconfirmed.

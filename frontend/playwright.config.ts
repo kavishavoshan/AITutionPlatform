@@ -6,6 +6,8 @@ export default defineConfig({
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 2 : 0,
   reporter: [["list"], ["html", { open: "never" }]],
+  // The dev server compiles routes on first request; allow time for that.
+  expect: { timeout: 15000 },
   use: {
     baseURL: "http://localhost:3100",
     trace: "retain-on-failure",

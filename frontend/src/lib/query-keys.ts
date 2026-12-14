@@ -4,6 +4,15 @@ export const queryKeys = {
     health: () => ["system", "health"] as const,
   },
 
+  auth: {
+    all: ["auth"] as const,
+    session: () => ["auth", "session"] as const,
+    user: (userId: string) => ["auth", "user", userId] as const,
+    tenants: (userId: string) => ["auth", "user", userId, "tenants"] as const,
+    tenantContext: (userId: string, tenantSlug: string) =>
+      ["auth", "user", userId, "tenant-context", tenantSlug] as const,
+  },
+
   tenant: (tenantId: string) => ["tenant", tenantId] as const,
 
   tenantResource: (tenantId: string, resource: string) => ["tenant", tenantId, resource] as const,

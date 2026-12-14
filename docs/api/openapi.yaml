@@ -77,21 +77,23 @@ paths:
         '200':
           $ref: '#/components/responses/UserProfileResponse'
         '401':
-          $ref: '#/components/responses/AuthError401'
-        '403':
-          $ref: '#/components/responses/AuthError403'
+          $ref: '#/components/responses/LoginError401'
         '419':
           $ref: '#/components/responses/AuthError419'
         '422':
-          $ref: '#/components/responses/AuthError422'
+          $ref: '#/components/responses/LoginError422'
         '429':
           $ref: '#/components/responses/AuthError429'
         '500':
           $ref: '#/components/responses/AuthError500'
       parameters:
       - $ref: '#/components/parameters/CsrfToken'
-      description: Requires a trusted frontend origin and valid CSRF cookies. Regenerates the session
-        on login.
+      description: 'Requires a trusted stateful frontend origin (SANCTUM_STATEFUL_DOMAINS) and valid
+        CSRF cookies. The email is trimmed and lower-cased before validation. Regenerates the session
+        on login. Invalid credentials and login attempts from an already authenticated session are
+        rejected with HTTP 422, not 401. Throttled to 30 requests per minute per IP and 5 per minute
+        per email and IP.'
+
       requestBody:
         required: true
         content:
@@ -104,6 +106,8 @@ paths:
       - Authentication
       summary: Invalidate the authenticated session
       operationId: logoutUser
+      description: Logs out the web guard, invalidates the session and regenerates the CSRF token.
+        Returns 401 when no authenticated session exists.
       security:
       - SessionCookie: []
       responses:
@@ -185,6 +189,11 @@ paths:
       - Tenant Context
       summary: Retrieve authorized tenant context
       operationId: getTenantContext
+      description: 'Resolves the tenant from the slug and the authenticated user''s active membership.
+        Returns 404 for malformed slugs, unknown tenants, tenants that are not active (suspended or
+        closed) and memberships that are disabled or inactive. Tenant identifiers supplied by clients
+        are never trusted. Roles and permissions are tenant-scoped, sorted and exclude platform.*
+        permissions.'
       security:
       - SessionCookie: []
       responses:
@@ -213,9 +222,10 @@ paths:
       - name: tenantSlug
         in: path
         required: true
+        description: Tenant slug (lowercase letters, digits and single hyphens).
         schema:
-          type: string
-          maxLength: 80
+          $ref: '#/components/schemas/TenantSlug'
+
 components:
   headers:
     RequestId:
@@ -360,6 +370,10 @@ components:
           minLength: 1
           maxLength: 1024
           writeOnly: true
+    TenantSlug:
+      type: string
+      maxLength: 80
+      pattern: ^[a-z0-9]+(?:-[a-z0-9]+)*$
     TenantIdentity:
       type: object
       required:
@@ -372,7 +386,7 @@ components:
         name:
           type: string
         slug:
-          type: string
+          $ref: '#/components/schemas/TenantSlug'
     TenantSummary:
       allOf:
       - $ref: '#/components/schemas/TenantIdentity'
@@ -410,10 +424,14 @@ components:
             - platform_admin
         platform_permissions:
           type: array
+          description: Platform-scoped permissions only (platform.*).
           items:
             type: string
+            pattern: ^platform\.
         tenants:
           type: array
+          description: Active memberships in active tenants for an active user, ordered by tenant
+            name.
           items:
             $ref: '#/components/schemas/TenantSummary'
     TenantContext:
@@ -438,8 +456,28 @@ components:
             - student
         permissions:
           type: array
+          description: Tenant-scoped permissions for the current membership; never includes platform.*
+            permissions.
           items:
             type: string
+    ValidationErrorResponse:
+      allOf:
+      - $ref: '#/components/schemas/ErrorResponse'
+      - type: object
+        properties:
+          message:
+            const: Validation failed.
+          errors:
+            type: object
+            properties:
+              code:
+                const: VALIDATION_ERROR
+              fields:
+                type: object
+                additionalProperties:
+                  type: array
+                  items:
+                    type: string
   responses:
     InternalError:
       description: Unexpected internal error
@@ -462,7 +500,8 @@ components:
                 data:
                   $ref: '#/components/schemas/UserProfile'
     AuthError401:
-      description: Authentication required or invalid credentials
+      description: 'Authentication required: no authenticated session, inactive user, request not
+        from a trusted stateful origin, or a bearer token was supplied (errors.code UNAUTHENTICATED).'
       content:
         application/json:
           schema:
@@ -474,7 +513,8 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
     AuthError404:
-      description: Resource or accessible tenant not found
+      description: Resource not found, or the tenant is unknown, not active, or not accessible
+        through an active membership
       content:
         application/json:
           schema:
@@ -485,12 +525,64 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
-    AuthError422:
-      description: Request validation failed or login rejected
+    LoginError401:
+      description: Request is not from a trusted stateful frontend origin, has no session, or supplied
+        a bearer token. Invalid credentials do not return 401 (see 422).
       content:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
+    LoginError422:
+      description: 'Login rejected with errors.code VALIDATION_ERROR. Three cases are distinguished
+        by errors.fields: field validation failures (email and/or password), invalid credentials or
+        inactive account (email: "The provided credentials are invalid."), and an already
+        authenticated session (email: "Please log out before signing in again.").'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ValidationErrorResponse'
+          examples:
+            invalidCredentials:
+              summary: Invalid credentials or inactive account
+              value:
+                success: false
+                message: Validation failed.
+                data: null
+                meta: null
+                errors:
+                  code: VALIDATION_ERROR
+                  fields:
+                    email:
+                    - The provided credentials are invalid.
+                request_id: 01KCEXAMPPE0000000000000AA
+            alreadyAuthenticated:
+              summary: Session is already authenticated
+              value:
+                success: false
+                message: Validation failed.
+                data: null
+                meta: null
+                errors:
+                  code: VALIDATION_ERROR
+                  fields:
+                    email:
+                    - Please log out before signing in again.
+                request_id: 01KCEXAMPPE0000000000000AA
+            fieldValidation:
+              summary: Missing or invalid fields
+              value:
+                success: false
+                message: Validation failed.
+                data: null
+                meta: null
+                errors:
+                  code: VALIDATION_ERROR
+                  fields:
+                    email:
+                    - The email field is required.
+                    password:
+                    - The password field is required.
+                request_id: 01KCEXAMPPE0000000000000AA
     AuthError429:
       description: Rate limit exceeded
       content:

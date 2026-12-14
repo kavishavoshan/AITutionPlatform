@@ -1,6 +1,7 @@
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { appConfig } from "@/config/app";
+import { HomeActions } from "@/features/auth/components/home-actions";
 
 export default function Home() {
   return (
@@ -17,6 +18,7 @@ export default function Home() {
             AI-powered Sinhala examination marking and student performance management.
           </p>
           <div className="rounded-lg border p-4 text-sm">Frontend foundation initialized.</div>
+          <HomeActions />
         </CardContent>
       </Card>
     </main>

@@ -1,7 +1,17 @@
-import { QueryClient } from "@tanstack/react-query";
+import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
+
+import { handleGlobalAuthError } from "@/lib/auth/auth-error-handler";
 
 export function createQueryClient() {
-  return new QueryClient({
+  const client: QueryClient = new QueryClient({
+    queryCache: new QueryCache({
+      onError: (error, query) =>
+        handleGlobalAuthError(client, error, { queryKey: query.queryKey, meta: query.meta }),
+    }),
+    mutationCache: new MutationCache({
+      onError: (error, _variables, _context, mutation) =>
+        handleGlobalAuthError(client, error, { meta: mutation.meta }),
+    }),
     defaultOptions: {
       queries: {
         staleTime: 30 * 1000,
@@ -14,4 +24,6 @@ export function createQueryClient() {
       },
     },
   });
+
+  return client;
 }

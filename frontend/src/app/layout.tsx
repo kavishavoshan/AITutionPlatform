@@ -23,7 +23,10 @@ const notoSansSinhala = Noto_Sans_Sinhala({
 });
 
 export const metadata: Metadata = {
-  title: appConfig.name,
+  title: {
+    default: appConfig.name,
+    template: `%s | ${appConfig.name}`,
+  },
   description: "AI-powered tuition examination and marking platform.",
 };
 
