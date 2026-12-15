@@ -8,6 +8,7 @@ import {
   FileText,
   GraduationCap,
   LayoutDashboard,
+  Library,
   Building2,
   Settings,
   UserCog,
@@ -183,6 +184,13 @@ export const TENANT_WORKSPACE_MODULES: Record<
       permission: "students.view",
     },
     {
+      slug: "subjects",
+      labelKey: "navigation.subjects",
+      descriptionKey: "module.subjects.description",
+      icon: Library,
+      permission: "academics.administer",
+    },
+    {
       slug: "classes",
       labelKey: "navigation.classes",
       descriptionKey: "module.classes.description",
@@ -277,6 +285,13 @@ export const TENANT_WORKSPACE_MODULES: Record<
     },
   ],
   student: [
+    {
+      slug: "classes",
+      labelKey: "navigation.myClasses",
+      descriptionKey: "module.studentClasses.description",
+      icon: BookOpen,
+      permission: "student.classes.view",
+    },
     {
       slug: "examinations",
       labelKey: "navigation.myExaminations",

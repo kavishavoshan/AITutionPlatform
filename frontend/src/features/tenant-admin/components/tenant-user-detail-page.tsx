@@ -395,6 +395,21 @@ export function TenantUserDetailPage() {
         onRetry={() => void user.refetch()}
       />
     );
+  } else if (user.data.roles.includes("student")) {
+    // Student status, roles and access are managed together in the student
+    // module (AIT-021); the backend refuses these changes here.
+    content = (
+      <div className="space-y-6">
+        <AccountCard user={user.data} />
+        <p className="text-sm text-muted-foreground">{t("tenantAdmin.errors.studentMembership")}</p>
+        <Link
+          href={tenantWorkspacePath(context.tenant.slug, "owner", "students")}
+          className={buttonVariants({ variant: "outline" })}
+        >
+          {t("navigation.students")}
+        </Link>
+      </div>
+    );
   } else {
     content = (
       <div className="space-y-6">

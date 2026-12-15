@@ -75,6 +75,7 @@ describe("Tenant workspaces", () => {
     expect(owner).toEqual([
       "tutors",
       "students",
+      "subjects",
       "classes",
       "examinations",
       "marking",
@@ -91,7 +92,7 @@ describe("Tenant workspaces", () => {
 
     expect(
       getPermittedTenantModules(makeContext(["student"]), "student").map((module) => module.slug),
-    ).toEqual(["examinations", "submissions", "results", "reports"]);
+    ).toEqual(["classes", "examinations", "submissions", "results", "reports"]);
   });
 
   it("builds tenant-aware URLs", () => {

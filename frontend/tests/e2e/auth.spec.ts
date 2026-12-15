@@ -30,15 +30,15 @@ async function signIn(page: Page, email: string, password: string) {
 test("guest is redirected to login and returned to the requested page after sign-in", async ({
   page,
 }) => {
-  await page.goto("/t/alpha-tuition/tutor/students");
+  await page.goto("/t/alpha-tuition/tutor/examinations");
 
-  await expect(page).toHaveURL(/\/login\?returnTo=%2Ft%2Falpha-tuition%2Ftutor%2Fstudents$/);
-  await expect(page.getByText("Students is coming soon")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/login\?returnTo=%2Ft%2Falpha-tuition%2Ftutor%2Fexaminations$/);
+  await expect(page.getByText("Examinations is coming soon")).toHaveCount(0);
 
   await signIn(page, USERS.tutor.email, USERS.tutor.password);
 
-  await expect(page).toHaveURL("/t/alpha-tuition/tutor/students", NAVIGATION);
-  await expect(page.getByText("Students is coming soon")).toBeVisible();
+  await expect(page).toHaveURL("/t/alpha-tuition/tutor/examinations", NAVIGATION);
+  await expect(page.getByText("Examinations is coming soon")).toBeVisible();
 });
 
 test("login initializes CSRF first and sends the XSRF header with credentials", async ({
