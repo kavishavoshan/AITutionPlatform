@@ -55,6 +55,7 @@ or sessionStorage.
 | GET | /api/v1/auth/me | Retrieve current profile |
 | GET | /api/v1/auth/tenants | Retrieve available tenants |
 | GET | /api/v1/tenants/{tenantSlug}/auth/context | Retrieve tenant context |
+| PUT | /api/v1/auth/password | Change own password (AIT-020) |
 
 ## 6. Role-Based Access Control
 
@@ -176,6 +177,22 @@ the acting user before invoking these services.
 
 Production environments must enable HTTPS and secure cookies.
 
+## 12a. Passwords and Forced Password Change (AIT-020)
+
+Password policy: 12 to 1024 characters with uppercase and lowercase
+letters and a number (`Password::defaults()`).
+
+Accounts created by tenant owners receive a one-time temporary password
+and `must_change_password = true`. The `auth.password-current`
+middleware rejects tenant context, tenant administration, tenant
+listing and platform routes with 403 `PASSWORD_CHANGE_REQUIRED` until
+the password is changed. Only `/auth/me`, `/auth/logout` and
+`/auth/password` remain available.
+
+Changing the password regenerates the session and ends the user's
+other database sessions. See
+docs/architecture/tenant-user-management.md.
+
 ## 13. Rate Limiting
 
 Login requests are limited to:
@@ -185,6 +202,10 @@ Login requests are limited to:
 
 Authenticated API requests use the configured
 authenticated-user rate limit.
+
+Password changes are limited to 6 requests per minute per user.
+Tenant account creation is limited to 10 requests per minute per user
+and 60 per hour per tenant.
 
 Rate-limited requests return HTTP 429.
 

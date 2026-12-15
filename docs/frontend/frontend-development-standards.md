@@ -188,8 +188,13 @@ tenant resources.
 Authentication and tenant changes must clear or invalidate
 private cached information as appropriate.
 
-Full authentication-related cache lifecycle management is
-deferred to the relevant implementation tasks.
+Authentication and tenant cache lifecycle is implemented (AIT-018).
+Tenant-scoped mutations must use `useTenantMutation` so requests and
+cache writes stay bound to the tenant and session in which they started
+(AIT-019/020).
+
+Mutations whose variables or results contain secrets (passwords,
+temporary passwords) must use `gcTime: 0`.
 
 ## 10. Form Development
 

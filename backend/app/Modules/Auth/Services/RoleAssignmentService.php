@@ -105,6 +105,45 @@ final class RoleAssignmentService
         });
     }
 
+    /**
+     * Removes a tenant role from a membership. Ownership of the membership
+     * is re-validated under a row lock. Business rules such as last-owner
+     * protection belong to the calling service.
+     */
+    public function removeTenantRole(
+        TenantMembership $membership,
+        RoleCode $roleCode
+    ): void {
+        if ($roleCode->scope() !== RoleScope::Tenant) {
+            throw AuthorizationException::invalidRoleScope();
+        }
+
+        DB::transaction(function () use (
+            $membership,
+            $roleCode
+        ): void {
+            $current = TenantMembership::query()
+                ->lockForUpdate()
+                ->find($membership->getKey());
+
+            if (
+                $current === null
+                || $current->tenant_id !== $membership->tenant_id
+                || $current->user_id !== $membership->user_id
+            ) {
+                throw AuthorizationException::denied();
+            }
+
+            $role = $this->resolveRole($roleCode);
+
+            DB::table('role_assignments')
+                ->where('tenant_id', $current->tenant_id)
+                ->where('membership_id', $current->id)
+                ->where('role_id', $role->id)
+                ->delete();
+        });
+    }
+
     private function resolveRole(RoleCode $roleCode): Role
     {
         $role = Role::query()

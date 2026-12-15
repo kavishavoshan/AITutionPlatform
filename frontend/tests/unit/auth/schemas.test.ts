@@ -16,6 +16,7 @@ const rawUser = {
   name: "Nimal Perera",
   email: "nimal@example.com",
   email_verified: false,
+  must_change_password: false,
   platform_roles: ["platform_admin"],
   platform_permissions: ["platform.tenants.view", "platform.usage.view"],
   tenants: [TENANT_A],

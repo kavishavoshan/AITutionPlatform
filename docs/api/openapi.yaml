@@ -15,6 +15,10 @@ tags:
   description: First-party session authentication
 - name: Tenant Context
   description: Tenant membership and permissions
+- name: Tenant Management
+  description: Tenant settings, users, tutors and roles (AIT-019, AIT-020)
+- name: Platform Administration
+  description: Read-only platform tenant overview
 paths:
   /health:
     get:
@@ -226,6 +230,524 @@ paths:
         schema:
           $ref: '#/components/schemas/TenantSlug'
 
+  /auth/password:
+    put:
+      tags:
+      - Authentication
+      summary: Change the signed-in user's password
+      operationId: changePassword
+      description: Verifies the current password, enforces the password policy (at least 12 characters
+        with uppercase, lowercase and a number), re-verifies the current password against the locked
+        account row (concurrent changes cannot both succeed), clears any pending forced password change,
+        regenerates the session identifier and CSRF token and ends the user's other database sessions.
+        Disabled accounts receive 401. Reachable while a forced password
+        change is pending. Throttled to 6 requests per minute per user.
+      security:
+      - SessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordRequest'
+      responses:
+        '200':
+          description: Password changed
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      type: 'null'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '422':
+          $ref: '#/components/responses/ValidationError422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/settings:
+    parameters:
+    - $ref: '#/components/parameters/TenantSlugPath'
+    get:
+      tags:
+      - Tenant Management
+      summary: Retrieve tenant profile and settings
+      operationId: getTenantSettings
+      description: Requires tenant.settings.view in the resolved tenant.
+      security:
+      - SessionCookie: []
+      responses:
+        '200':
+          description: Tenant settings
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/TenantSettings'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+    patch:
+      tags:
+      - Tenant Management
+      summary: Update tenant profile and settings
+      operationId: updateTenantSettings
+      description: 'Requires tenant.settings.manage. Accepts one or more sections; only provided fields
+        change. Unknown section fields and platform-controlled fields (slug, status, tenant_id,
+        activated_at, retention_policy) are rejected with 422. Automatic publication can only be enabled
+        in automatic mode; switching to manual mode disables it. Publication settings are preferences
+        only and never bypass verification and publication safeguards. Changes are audited
+        (tenant.settings.updated); contact fields are recorded by name only.'
+      security:
+      - SessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TenantSettingsUpdate'
+      responses:
+        '200':
+          description: Updated tenant settings
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/TenantSettings'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '422':
+          $ref: '#/components/responses/ValidationError422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/users:
+    parameters:
+    - $ref: '#/components/parameters/TenantSlugPath'
+    get:
+      tags:
+      - Tenant Management
+      summary: List tenant users
+      operationId: listTenantUsers
+      description: Requires tenant.users.view. Lists memberships of the resolved tenant only. Search
+        matches name, email and tutor display name (LIKE wildcards are escaped). Tutor listing is
+        role=tutor.
+      security:
+      - SessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/PageQuery'
+      - $ref: '#/components/parameters/PerPageQuery'
+      - name: search
+        in: query
+        schema:
+          type: string
+          maxLength: 100
+      - name: role
+        in: query
+        schema:
+          type: string
+          enum:
+          - tenant_owner
+          - tutor
+          - student
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum:
+          - active
+          - disabled
+      responses:
+        '200':
+          description: Paginated tenant users
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/TenantUser'
+                    meta:
+                      $ref: '#/components/schemas/PaginatedMeta'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '422':
+          $ref: '#/components/responses/ValidationError422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+    post:
+      tags:
+      - Tenant Management
+      summary: Create a tutor or owner account
+      operationId: createTenantUser
+      description: 'Requires tenant.users.manage. Creates a new global account with a server-generated
+        temporary password, an active membership, the requested role (tutor or tenant_owner only) and
+        a tutor profile, in one transaction. The temporary password is returned once in this response
+        (Cache-Control: no-store) and is never stored in plain text or logged; the account must change
+        it before using tenant or platform APIs. Existing accounts are never claimed or modified:
+        409 ACCOUNT_EXISTS (member of another tenant or unaffiliated) or 409 MEMBER_EXISTS (already a
+        member). Associating existing accounts requires a future invitation workflow.'
+      security:
+      - SessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTenantUserRequest'
+      responses:
+        '201':
+          description: Account created
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/CreatedTenantUser'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '409':
+          $ref: '#/components/responses/TenantRuleConflict409'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '422':
+          $ref: '#/components/responses/ValidationError422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/users/{membershipPublicId}:
+    parameters:
+    - $ref: '#/components/parameters/TenantSlugPath'
+    - $ref: '#/components/parameters/MembershipPublicIdPath'
+    get:
+      tags:
+      - Tenant Management
+      summary: Retrieve a tenant user
+      operationId: getTenantUser
+      description: Requires tenant.users.view. Members of other tenants return 404.
+      security:
+      - SessionCookie: []
+      responses:
+        '200':
+          $ref: '#/components/responses/TenantUserResponse'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/users/{membershipPublicId}/profile:
+    parameters:
+    - $ref: '#/components/parameters/TenantSlugPath'
+    - $ref: '#/components/parameters/MembershipPublicIdPath'
+    patch:
+      tags:
+      - Tenant Management
+      summary: Update a tutor profile
+      operationId: updateTutorProfile
+      description: Requires tenant.users.manage. Updates the tenant-scoped tutor profile of a member with
+        the tutor or tenant_owner role. The global account (name, email, password) is never changed.
+        409 PROFILE_NOT_APPLICABLE for other members. Audited by field name only.
+      security:
+      - SessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TutorProfileUpdate'
+      responses:
+        '200':
+          $ref: '#/components/responses/TenantUserResponse'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '409':
+          $ref: '#/components/responses/TenantRuleConflict409'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '422':
+          $ref: '#/components/responses/ValidationError422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/users/{membershipPublicId}/roles/{role}:
+    parameters:
+    - $ref: '#/components/parameters/TenantSlugPath'
+    - $ref: '#/components/parameters/MembershipPublicIdPath'
+    - name: role
+      in: path
+      required: true
+      description: Assignable tenant role. student, platform_admin and unknown roles return 422
+        ROLE_NOT_ASSIGNABLE.
+      schema:
+        type: string
+        enum:
+        - tenant_owner
+        - tutor
+    put:
+      tags:
+      - Tenant Management
+      summary: Assign a tenant role
+      operationId: assignTenantRole
+      description: Requires tenant.users.manage. Idempotent. Only active members (409
+        MEMBERSHIP_INACTIVE). Audited.
+      security:
+      - SessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          $ref: '#/components/responses/TenantUserResponse'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '409':
+          $ref: '#/components/responses/TenantRuleConflict409'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '422':
+          $ref: '#/components/responses/ValidationError422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+    delete:
+      tags:
+      - Tenant Management
+      summary: Remove a tenant role
+      operationId: removeTenantRole
+      description: Requires tenant.users.manage. Idempotent. Refused with 409 for removing your own owner
+        role (SELF_DEMOTION_NOT_ALLOWED), the last active owner (LAST_OWNER) or a member's only role
+        (LAST_ROLE). Serialized per tenant with a row lock. Audited.
+      security:
+      - SessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          $ref: '#/components/responses/TenantUserResponse'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '409':
+          $ref: '#/components/responses/TenantRuleConflict409'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '422':
+          $ref: '#/components/responses/ValidationError422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/users/{membershipPublicId}/disable:
+    parameters:
+    - $ref: '#/components/parameters/TenantSlugPath'
+    - $ref: '#/components/parameters/MembershipPublicIdPath'
+    post:
+      tags:
+      - Tenant Management
+      summary: Disable a tenant membership
+      operationId: disableTenantMembership
+      description: Requires tenant.users.manage. Disables access to this tenant only; the global account
+        and other memberships are unchanged. Refused with 409 for yourself (SELF_DISABLE_NOT_ALLOWED) or
+        the last active owner (LAST_OWNER). Idempotent. Audited with the optional reason.
+      security:
+      - SessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 500
+      responses:
+        '200':
+          $ref: '#/components/responses/TenantUserResponse'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '409':
+          $ref: '#/components/responses/TenantRuleConflict409'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '422':
+          $ref: '#/components/responses/ValidationError422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/users/{membershipPublicId}/enable:
+    parameters:
+    - $ref: '#/components/parameters/TenantSlugPath'
+    - $ref: '#/components/parameters/MembershipPublicIdPath'
+    post:
+      tags:
+      - Tenant Management
+      summary: Enable a tenant membership
+      operationId: enableTenantMembership
+      description: Requires tenant.users.manage. Idempotent. Audited.
+      security:
+      - SessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          $ref: '#/components/responses/TenantUserResponse'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /platform/tenants:
+    get:
+      tags:
+      - Platform Administration
+      summary: List tenants
+      operationId: listPlatformTenants
+      description: Requires the platform permission platform.tenants.view. Read-only lifecycle metadata
+        and an active member count; no member names, emails or tenant business data.
+      security:
+      - SessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/PageQuery'
+      - $ref: '#/components/parameters/PerPageQuery'
+      - name: search
+        in: query
+        schema:
+          type: string
+          maxLength: 100
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum:
+          - active
+          - suspended
+          - closed
+      responses:
+        '200':
+          description: Paginated tenants
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/PlatformTenant'
+                    meta:
+                      $ref: '#/components/schemas/PaginatedMeta'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '422':
+          $ref: '#/components/responses/ValidationError422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /platform/tenants/{tenantPublicId}:
+    get:
+      tags:
+      - Platform Administration
+      summary: Retrieve tenant metadata
+      operationId: getPlatformTenant
+      description: Requires platform.tenants.view. Adds settings summary and active role counts.
+      security:
+      - SessionCookie: []
+      parameters:
+      - name: tenantPublicId
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/PublicId'
+      responses:
+        '200':
+          description: Tenant metadata
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/PlatformTenantDetail'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '429':
+          $ref: '#/components/responses/AuthError429'
 components:
   headers:
     RequestId:
@@ -403,6 +925,7 @@ components:
       - name
       - email
       - email_verified
+      - must_change_password
       - platform_roles
       - platform_permissions
       - tenants
@@ -416,6 +939,10 @@ components:
           format: email
         email_verified:
           type: boolean
+        must_change_password:
+          type: boolean
+          description: True for administrator-created accounts until the temporary password is changed.
+            Tenant and platform APIs return 403 PASSWORD_CHANGE_REQUIRED until then.
         platform_roles:
           type: array
           items:
@@ -478,6 +1005,465 @@ components:
                   type: array
                   items:
                     type: string
+    PaginatedMeta:
+      type: object
+      required:
+      - pagination
+      properties:
+        pagination:
+          $ref: '#/components/schemas/Pagination'
+    UploadLimits:
+      type: object
+      required:
+      - max_file_size_mb
+      - max_pages
+      - allowed_mime_types
+      properties:
+        max_file_size_mb:
+          type: integer
+          minimum: 1
+          maximum: 10
+        max_pages:
+          type: integer
+          minimum: 1
+          maximum: 10
+        allowed_mime_types:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            type: string
+            enum:
+            - application/pdf
+            - image/jpeg
+            - image/png
+            - image/webp
+    TenantSettings:
+      type: object
+      required:
+      - tenant
+      - profile
+      - preferences
+      - branding
+      - publication
+      - upload_limits
+      - platform_limits
+      properties:
+        tenant:
+          type: object
+          description: Platform-controlled, read-only.
+          required:
+          - public_id
+          - slug
+          - status
+          - activated_at
+          - created_at
+          properties:
+            public_id:
+              $ref: '#/components/schemas/PublicId'
+            slug:
+              $ref: '#/components/schemas/TenantSlug'
+            status:
+              type: string
+              enum:
+              - active
+              - suspended
+              - closed
+            activated_at:
+              type:
+              - string
+              - 'null'
+              format: date-time
+            created_at:
+              type:
+              - string
+              - 'null'
+              format: date-time
+        profile:
+          type: object
+          required:
+          - name
+          - description
+          - contact_email
+          - contact_phone
+          properties:
+            name:
+              type: string
+              maxLength: 150
+            description:
+              type:
+              - string
+              - 'null'
+              maxLength: 1000
+            contact_email:
+              type:
+              - string
+              - 'null'
+              format: email
+            contact_phone:
+              type:
+              - string
+              - 'null'
+              maxLength: 30
+        preferences:
+          type: object
+          required:
+          - timezone
+          - locale
+          properties:
+            timezone:
+              type: string
+              description: IANA time zone; kept in sync with tenants.timezone.
+            locale:
+              type: string
+              enum:
+              - en
+              - si
+        branding:
+          type: object
+          required:
+          - primary_color
+          - tagline
+          properties:
+            primary_color:
+              type:
+              - string
+              - 'null'
+              pattern: ^#[0-9a-f]{6}$
+            tagline:
+              type:
+              - string
+              - 'null'
+              maxLength: 150
+        publication:
+          type: object
+          required:
+          - mode
+          - automatic_enabled
+          properties:
+            mode:
+              type: string
+              enum:
+              - manual
+              - automatic
+            automatic_enabled:
+              type: boolean
+        upload_limits:
+          $ref: '#/components/schemas/UploadLimits'
+        platform_limits:
+          $ref: '#/components/schemas/UploadLimits'
+    TenantSettingsUpdate:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        profile:
+          type: object
+          additionalProperties: false
+          properties:
+            name:
+              type: string
+              minLength: 1
+              maxLength: 150
+            description:
+              type:
+              - string
+              - 'null'
+              maxLength: 1000
+            contact_email:
+              type:
+              - string
+              - 'null'
+              format: email
+              maxLength: 254
+            contact_phone:
+              type:
+              - string
+              - 'null'
+              maxLength: 30
+        preferences:
+          type: object
+          additionalProperties: false
+          properties:
+            timezone:
+              type: string
+            locale:
+              type: string
+              enum:
+              - en
+              - si
+        branding:
+          type: object
+          additionalProperties: false
+          properties:
+            primary_color:
+              type:
+              - string
+              - 'null'
+              pattern: ^#[0-9a-fA-F]{6}$
+            tagline:
+              type:
+              - string
+              - 'null'
+              maxLength: 150
+        publication:
+          type: object
+          additionalProperties: false
+          properties:
+            mode:
+              type: string
+              enum:
+              - manual
+              - automatic
+            automatic_enabled:
+              type: boolean
+        upload_limits:
+          type: object
+          additionalProperties: false
+          properties:
+            max_file_size_mb:
+              type: integer
+              minimum: 1
+              maximum: 10
+            max_pages:
+              type: integer
+              minimum: 1
+              maximum: 10
+            allowed_mime_types:
+              type: array
+              minItems: 1
+              items:
+                type: string
+                enum:
+                - application/pdf
+                - image/jpeg
+                - image/png
+                - image/webp
+    TenantUser:
+      type: object
+      required:
+      - membership_public_id
+      - user_public_id
+      - name
+      - email
+      - membership_status
+      - account_status
+      - roles
+      - password_change_pending
+      - is_current_user
+      - joined_at
+      - disabled_at
+      - tutor_profile
+      properties:
+        membership_public_id:
+          $ref: '#/components/schemas/PublicId'
+        user_public_id:
+          $ref: '#/components/schemas/PublicId'
+        name:
+          type: string
+          description: Tutor profile display name when present, otherwise the account name.
+        email:
+          type: string
+        membership_status:
+          type: string
+          enum:
+          - active
+          - disabled
+        account_status:
+          type: string
+          enum:
+          - active
+          - disabled
+        roles:
+          type: array
+          items:
+            type: string
+            enum:
+            - tenant_owner
+            - tutor
+            - student
+        password_change_pending:
+          type: boolean
+        is_current_user:
+          type: boolean
+        joined_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        disabled_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        tutor_profile:
+          oneOf:
+          - type: 'null'
+          - type: object
+            required:
+            - display_name
+            - contact_phone
+            - bio
+            properties:
+              display_name:
+                type: string
+              contact_phone:
+                type:
+                - string
+                - 'null'
+              bio:
+                type:
+                - string
+                - 'null'
+    CreateTenantUserRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - name
+      - email
+      - role
+      properties:
+        name:
+          type: string
+          maxLength: 150
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        role:
+          type: string
+          enum:
+          - tutor
+          - tenant_owner
+        contact_phone:
+          type:
+          - string
+          - 'null'
+          maxLength: 30
+        bio:
+          type:
+          - string
+          - 'null'
+          maxLength: 1000
+    CreatedTenantUser:
+      type: object
+      required:
+      - user
+      - temporary_password
+      properties:
+        user:
+          $ref: '#/components/schemas/TenantUser'
+        temporary_password:
+          type: string
+          minLength: 12
+          description: Returned once. Must be changed at first sign-in.
+    TutorProfileUpdate:
+      type: object
+      additionalProperties: false
+      required:
+      - display_name
+      properties:
+        display_name:
+          type: string
+          maxLength: 150
+        contact_phone:
+          type:
+          - string
+          - 'null'
+          maxLength: 30
+        bio:
+          type:
+          - string
+          - 'null'
+          maxLength: 1000
+    ChangePasswordRequest:
+      type: object
+      required:
+      - current_password
+      - password
+      - password_confirmation
+      properties:
+        current_password:
+          type: string
+          format: password
+          writeOnly: true
+        password:
+          type: string
+          format: password
+          minLength: 12
+          maxLength: 1024
+          writeOnly: true
+        password_confirmation:
+          type: string
+          format: password
+          writeOnly: true
+    PlatformTenant:
+      type: object
+      required:
+      - public_id
+      - name
+      - slug
+      - status
+      - timezone
+      - activated_at
+      - created_at
+      - active_member_count
+      properties:
+        public_id:
+          $ref: '#/components/schemas/PublicId'
+        name:
+          type: string
+        slug:
+          $ref: '#/components/schemas/TenantSlug'
+        status:
+          type: string
+          enum:
+          - active
+          - suspended
+          - closed
+        timezone:
+          type: string
+        activated_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        active_member_count:
+          type: integer
+          minimum: 0
+    PlatformTenantDetail:
+      allOf:
+      - $ref: '#/components/schemas/PlatformTenant'
+      - type: object
+        required:
+        - settings
+        - active_role_counts
+        properties:
+          settings:
+            type: object
+            properties:
+              locale:
+                type:
+                - string
+                - 'null'
+              publication_mode:
+                type:
+                - string
+                - 'null'
+              automatic_publication_enabled:
+                type: boolean
+          active_role_counts:
+            type: object
+            properties:
+              tenant_owner:
+                type: integer
+              tutor:
+                type: integer
+              student:
+                type: integer
   responses:
     InternalError:
       description: Unexpected internal error
@@ -599,6 +1585,39 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
+    TenantUserResponse:
+      description: Tenant user
+      content:
+        application/json:
+          schema:
+            allOf:
+            - $ref: '#/components/schemas/SuccessResponse'
+            - type: object
+              properties:
+                data:
+                  $ref: '#/components/schemas/TenantUser'
+    TenantForbidden403:
+      description: 'Access denied (errors.code FORBIDDEN: missing permission), or errors.code
+        PASSWORD_CHANGE_REQUIRED when the account must replace a temporary password first.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    TenantRuleConflict409:
+      description: 'A tenant administration rule refused the operation. errors.code is one of
+        ACCOUNT_EXISTS, MEMBER_EXISTS, LAST_OWNER, SELF_DEMOTION_NOT_ALLOWED, SELF_DISABLE_NOT_ALLOWED,
+        LAST_ROLE, MEMBERSHIP_INACTIVE or PROFILE_NOT_APPLICABLE.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    ValidationError422:
+      description: 'Validation failed (errors.code VALIDATION_ERROR with errors.fields), or errors.code
+        ROLE_NOT_ASSIGNABLE for student, platform or unknown roles.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
   securitySchemes:
     SessionCookie:
       type: apiKey
@@ -613,3 +1632,32 @@ components:
       description: URL-decoded value of the XSRF-TOKEN cookie.
       schema:
         type: string
+    TenantSlugPath:
+      name: tenantSlug
+      in: path
+      required: true
+      description: Tenant slug (lowercase letters, digits and single hyphens).
+      schema:
+        $ref: '#/components/schemas/TenantSlug'
+    MembershipPublicIdPath:
+      name: membershipPublicId
+      in: path
+      required: true
+      description: Membership public identifier within the resolved tenant.
+      schema:
+        $ref: '#/components/schemas/PublicId'
+    PageQuery:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PerPageQuery:
+      name: per_page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20

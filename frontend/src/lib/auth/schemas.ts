@@ -62,6 +62,8 @@ export const currentUserSchema = z.object({
   name: z.string().min(1),
   email: z.string().min(1),
   email_verified: z.boolean(),
+  /** Set for administrator-created accounts until the temporary password is replaced. */
+  must_change_password: z.boolean(),
   platform_roles: platformRolesSchema,
   platform_permissions: platformPermissionsSchema,
   tenants: tenantMembershipListSchema,

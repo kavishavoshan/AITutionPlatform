@@ -11,7 +11,9 @@ import { useCurrentLocation } from "@/hooks/auth/use-current-location";
 import { useRedirect } from "@/hooks/auth/use-redirect";
 import { useSession } from "@/hooks/auth/use-session";
 import { getLoadErrorMessage } from "@/lib/auth/error-messages";
-import { buildLoginPath } from "@/lib/auth/redirects";
+import { usePathname } from "next/navigation";
+
+import { CHANGE_PASSWORD_PATH, RETURN_TO_PARAM, buildLoginPath } from "@/lib/auth/redirects";
 import { useLocale } from "@/providers/locale-provider";
 
 /**
@@ -23,19 +25,28 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   const { t } = useLocale();
   const session = useSession();
   const location = useCurrentLocation();
+  const pathname = usePathname();
 
-  const loginTarget =
+  // Accounts with a temporary password must change it before anything else.
+  const mustChangePassword =
+    session.status === "authenticated" &&
+    session.user?.must_change_password === true &&
+    pathname !== CHANGE_PASSWORD_PATH;
+
+  const target =
     session.status === "unauthenticated"
       ? buildLoginPath(
           session.endReason === "signed_out"
             ? { reason: "signed_out" }
             : { returnTo: location, reason: session.endReason },
         )
-      : null;
+      : mustChangePassword
+        ? `${CHANGE_PASSWORD_PATH}?${new URLSearchParams({ [RETURN_TO_PARAM]: location }).toString()}`
+        : null;
 
-  useRedirect(loginTarget);
+  useRedirect(target);
 
-  if (session.status === "authenticated") {
+  if (session.status === "authenticated" && !mustChangePassword) {
     return children;
   }
 
@@ -53,7 +64,11 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   return (
     <FullPageState>
       <AuthLoadingState
-        message={session.status === "unauthenticated" ? t("auth.state.redirecting") : undefined}
+        message={
+          session.status === "unauthenticated" || mustChangePassword
+            ? t("auth.state.redirecting")
+            : undefined
+        }
       />
     </FullPageState>
   );

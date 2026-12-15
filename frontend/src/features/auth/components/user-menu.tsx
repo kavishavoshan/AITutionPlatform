@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { ArrowLeftRight, LoaderCircle, LogOut } from "lucide-react";
+import { ArrowLeftRight, KeyRound, LoaderCircle, LogOut } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -17,7 +17,7 @@ import {
 import { useLogout } from "@/hooks/auth/use-logout";
 import { useSession } from "@/hooks/auth/use-session";
 import { getLogoutErrorMessage } from "@/lib/auth/error-messages";
-import { WORKSPACES_PATH } from "@/lib/auth/redirects";
+import { CHANGE_PASSWORD_PATH, WORKSPACES_PATH } from "@/lib/auth/redirects";
 import { getWorkspaceEntryCount } from "@/lib/auth/workspaces";
 import { useLocale } from "@/providers/locale-provider";
 
@@ -114,6 +114,10 @@ export function UserMenu() {
             {t("auth.actions.switchWorkspace")}
           </DropdownMenuItem>
         )}
+        <DropdownMenuItem onClick={() => router.push(CHANGE_PASSWORD_PATH)}>
+          <KeyRound aria-hidden="true" />
+          {t("password.menuItem")}
+        </DropdownMenuItem>
         <DropdownMenuItem variant="destructive" disabled={isPending} onClick={signOut}>
           <LogOut aria-hidden="true" />
           {isPending ? t("auth.logout.pending") : t("navigation.logout")}
