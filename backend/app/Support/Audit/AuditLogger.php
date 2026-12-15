@@ -6,6 +6,8 @@ use App\Models\AuditLog;
 use App\Modules\Tenant\Services\TenantContext;
 use App\Support\Api\RequestId;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * Records sensitive tenant administration actions in audit_logs.
@@ -46,6 +48,34 @@ final class AuditLogger
         ]);
 
         $log->save();
+    }
+
+    /**
+     * Records an action taken by the system (a queued job without a user),
+     * for an explicit tenant. No actor is recorded.
+     *
+     * @param  array<string, mixed>|null  $safeChanges
+     */
+    public function recordSystem(
+        int $tenantId,
+        string $action,
+        string $resourceType,
+        ?string $resourcePublicId,
+        ?array $safeChanges = null,
+    ): void {
+        DB::table('audit_logs')->insert([
+            'tenant_id' => $tenantId,
+            'actor_user_id' => null,
+            'actor_membership_id' => null,
+            'action' => $action,
+            'resource_type' => $resourceType,
+            'resource_public_id' => $resourcePublicId,
+            'correlation_id' => (string) Str::uuid(),
+            'safe_changes' => $safeChanges === null ? null : json_encode($safeChanges, JSON_THROW_ON_ERROR),
+            'reason' => null,
+            'occurred_at' => now(),
+            'created_at' => now(),
+        ]);
     }
 
     /**

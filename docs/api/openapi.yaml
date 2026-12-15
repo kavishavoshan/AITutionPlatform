@@ -21,6 +21,10 @@ tags:
   description: Read-only platform tenant overview
 - name: Students and Classes
   description: Students, bulk import, subjects, classes, tutor assignment and enrollment (AIT-021, AIT-022)
+- name: Tenant AI Settings
+  description: Owner-managed tenant AI credentials, model and budget (AIT-025)
+- name: Examinations and Marking Schemes
+  description: Examinations, private examination files, marking schemes and AI-assisted extraction (AIT-023, AIT-024, AIT-025)
 paths:
   /health:
     get:
@@ -2003,6 +2007,1202 @@ paths:
           $ref: '#/components/responses/AcademicValidation422'
         '429':
           $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/exams:
+    parameters:
+    - $ref: '#/components/parameters/TenantSlugPath'
+    get:
+      tags:
+      - Examinations and Marking Schemes
+      summary: List examinations
+      operationId: listExams
+      description: Requires examinations.view. Administrators see every examination; tutors only those of
+        classes assigned to them. Students have no access (403).
+      security:
+      - SessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/PageQuery'
+      - $ref: '#/components/parameters/PerPageQuery'
+      - name: search
+        in: query
+        schema:
+          type: string
+          maxLength: 100
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum:
+          - draft
+          - ready
+          - published
+          - closed
+          - archived
+      - name: class
+        in: query
+        schema:
+          $ref: '#/components/schemas/PublicId'
+      responses:
+        '200':
+          description: Paginated examinations
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/ExamSummary'
+                    meta:
+                      $ref: '#/components/schemas/PaginatedMeta'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '422':
+          $ref: '#/components/responses/ExamValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+    post:
+      tags:
+      - Examinations and Marking Schemes
+      summary: Create an examination
+      operationId: createExam
+      description: Requires examinations.manage and access to an active class. Creates the draft examination
+        and version 1. opens_at_local/closes_at_local are tenant-local wall-clock times (YYYY-MM-DDTHH:MM)
+        stored as UTC.
+      security:
+      - SessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateExamRequest'
+      responses:
+        '201':
+          description: Examination created
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/ExamDetail'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '422':
+          $ref: '#/components/responses/ExamValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/exams/{examPublicId}:
+    parameters:
+    - $ref: '#/components/parameters/TenantSlugPath'
+    - $ref: '#/components/parameters/ExamPublicIdPath'
+    get:
+      tags:
+      - Examinations and Marking Schemes
+      summary: Get an examination
+      operationId: getExam
+      description: Requires examinations.view and classroom access. Includes the current version with questions,
+        files, readiness checks and version history.
+      security:
+      - SessionCookie: []
+      responses:
+        '200':
+          description: Examination
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/ExamDetail'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '422':
+          $ref: '#/components/responses/ExamValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+    patch:
+      tags:
+      - Examinations and Marking Schemes
+      summary: Update title, description and schedule
+      operationId: updateExam
+      description: Requires examinations.manage. Allowed in draft and ready. Status cannot be changed here.
+      security:
+      - SessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title:
+                  type: string
+                  maxLength: 200
+                description:
+                  type:
+                  - string
+                  - 'null'
+                opens_at_local:
+                  type:
+                  - string
+                  - 'null'
+                closes_at_local:
+                  type:
+                  - string
+                  - 'null'
+      responses:
+        '200':
+          description: Examination updated
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/ExamDetail'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '409':
+          $ref: '#/components/responses/ExamConflict409'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '422':
+          $ref: '#/components/responses/ExamValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/exams/{examPublicId}/version:
+    parameters:
+    - $ref: '#/components/parameters/TenantSlugPath'
+    - $ref: '#/components/parameters/ExamPublicIdPath'
+    patch:
+      tags:
+      - Examinations and Marking Schemes
+      summary: Update maximum marks and instructions
+      operationId: updateExamVersion
+      description: Requires examinations.manage and an editable version (draft, not frozen, no approved
+        scheme; otherwise 409 VERSION_LOCKED).
+      security:
+      - SessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                maximum_marks:
+                  type: string
+                  pattern: ^(0|[1-9][0-9]{0,5})(\.[0-9]{1,3})?$
+                  description: Exact decimal mark (at most 3 decimals), never a float.
+                instructions:
+                  type:
+                  - string
+                  - 'null'
+      responses:
+        '200':
+          description: Version updated
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/ExamDetail'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '409':
+          $ref: '#/components/responses/ExamConflict409'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '422':
+          $ref: '#/components/responses/ExamValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/exams/{examPublicId}/questions:
+    parameters:
+    - $ref: '#/components/parameters/TenantSlugPath'
+    - $ref: '#/components/parameters/ExamPublicIdPath'
+    put:
+      tags:
+      - Examinations and Marking Schemes
+      summary: Replace the question list
+      operationId: replaceExamQuestions
+      description: Requires examinations.manage and an editable version. The full ordered list; existing
+        questions keep their identity through public_id; removed questions also leave draft marking schemes.
+        Codes like 1, 1(a), 2(b)(i) are unique per version (case-insensitive).
+      security:
+      - SessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReplaceQuestionsRequest'
+      responses:
+        '200':
+          description: Questions saved
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/ExamDetail'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '409':
+          $ref: '#/components/responses/ExamConflict409'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '422':
+          $ref: '#/components/responses/ExamValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/exams/{examPublicId}/files:
+    parameters:
+    - $ref: '#/components/parameters/TenantSlugPath'
+    - $ref: '#/components/parameters/ExamPublicIdPath'
+    post:
+      tags:
+      - Examinations and Marking Schemes
+      summary: Upload an examination file
+      operationId: uploadExamFile
+      description: Requires examinations.manage and an editable version. Cheap checks run in the request
+        (size, type detected from the contents and matching the extension, PDF signature, image header
+        dimensions; 422 FILE_*). The file is stored privately as pending and inspected in an isolated
+        process and malware-scanned by a queue worker; it becomes ready or rejected (status, rejection_code).
+        Abuse limits 429 FILE_INSPECTION_BUSY and 409 STORAGE_QUOTA_EXCEEDED. No storage path is returned.
+        Rate limited (exam-file-upload).
+      security:
+      - SessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+              - file
+              - purpose
+              properties:
+                file:
+                  type: string
+                  format: binary
+                purpose:
+                  type: string
+                  enum:
+                  - question_paper
+                  - model_answer
+                  - reference
+      responses:
+        '201':
+          description: File stored
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/ExamFile'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '409':
+          $ref: '#/components/responses/ExamConflict409'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '422':
+          $ref: '#/components/responses/ExamValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/exams/{examPublicId}/files/{filePublicId}:
+    parameters:
+    - $ref: '#/components/parameters/TenantSlugPath'
+    - $ref: '#/components/parameters/ExamPublicIdPath'
+    - $ref: '#/components/parameters/FilePublicIdPath'
+    get:
+      tags:
+      - Examinations and Marking Schemes
+      summary: Download or preview a file
+      operationId: downloadExamFile
+      security:
+      - SessionCookie: []
+      description: 'Requires examinations.view and classroom access. Streams the bytes with Cache-Control:
+        private, no-store, X-Content-Type-Options: nosniff and a sandboxing Content-Security-Policy. The
+        file must belong to a version of this examination and be usable (409 FILE_NOT_AVAILABLE while
+        pending, when rejected, or when unscanned outside development). Students and other tenants cannot
+        reach model answers. Audited.'
+      parameters:
+      - name: disposition
+        in: query
+        schema:
+          type: string
+          enum:
+          - inline
+          - attachment
+          default: attachment
+      responses:
+        '200':
+          description: File content
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+            image/*:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '409':
+          $ref: '#/components/responses/ExamConflict409'
+    delete:
+      tags:
+      - Examinations and Marking Schemes
+      summary: Remove a file from the current version
+      operationId: removeExamFile
+      description: Requires examinations.manage and an editable version. The stored object is deleted only
+        when no other examination version references it.
+      security:
+      - SessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          description: File removed
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      type: 'null'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '409':
+          $ref: '#/components/responses/ExamConflict409'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '422':
+          $ref: '#/components/responses/ExamValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/exams/{examPublicId}/marking-schemes:
+    parameters:
+    - $ref: '#/components/parameters/TenantSlugPath'
+    - $ref: '#/components/parameters/ExamPublicIdPath'
+    get:
+      tags:
+      - Examinations and Marking Schemes
+      summary: Marking scheme version history
+      operationId: listMarkingSchemes
+      description: Requires marking_schemes.view. Schemes of every examination version, newest first.
+      security:
+      - SessionCookie: []
+      responses:
+        '200':
+          description: Schemes
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/MarkingSchemeSummary'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '422':
+          $ref: '#/components/responses/ExamValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+    post:
+      tags:
+      - Examinations and Marking Schemes
+      summary: Create a draft marking scheme
+      operationId: createMarkingScheme
+      description: Requires marking_schemes.manage. One draft per version (409 DRAFT_EXISTS); the exam must
+        be a draft with an unfrozen version. Optional based_on copies a scheme of the same version.
+      security:
+      - SessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                based_on:
+                  $ref: '#/components/schemas/PublicId'
+      responses:
+        '201':
+          description: Draft created
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/MarkingSchemeDetail'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '409':
+          $ref: '#/components/responses/ExamConflict409'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '422':
+          $ref: '#/components/responses/ExamValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/exams/{examPublicId}/marking-schemes/{schemePublicId}:
+    parameters:
+    - $ref: '#/components/parameters/TenantSlugPath'
+    - $ref: '#/components/parameters/ExamPublicIdPath'
+    - $ref: '#/components/parameters/SchemePublicIdPath'
+    get:
+      tags:
+      - Examinations and Marking Schemes
+      summary: Get a marking scheme
+      operationId: getMarkingScheme
+      description: Requires marking_schemes.view. Includes the deterministic validation issues.
+      security:
+      - SessionCookie: []
+      responses:
+        '200':
+          description: Scheme
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/MarkingSchemeDetail'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '422':
+          $ref: '#/components/responses/ExamValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+    put:
+      tags:
+      - Examinations and Marking Schemes
+      summary: Save a draft marking scheme
+      operationId: saveMarkingScheme
+      description: Requires marking_schemes.manage. Replaces the draft content. lock_version must equal
+        the version loaded (409 STALE_SCHEME otherwise); approved schemes are immutable (409 SCHEME_APPROVED).
+        Malformed marks are rejected, never rounded; completeness is reported as issues.
+      security:
+      - SessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveMarkingSchemeRequest'
+      responses:
+        '200':
+          description: Scheme saved
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/MarkingSchemeDetail'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '409':
+          $ref: '#/components/responses/ExamConflict409'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '422':
+          $ref: '#/components/responses/ExamValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+    delete:
+      tags:
+      - Examinations and Marking Schemes
+      summary: Discard a draft
+      operationId: discardMarkingScheme
+      description: Requires marking_schemes.manage. Drafts only.
+      security:
+      - SessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          description: Discarded
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      type: 'null'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '409':
+          $ref: '#/components/responses/ExamConflict409'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '422':
+          $ref: '#/components/responses/ExamValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/exams/{examPublicId}/marking-schemes/{schemePublicId}/approve:
+    parameters:
+    - $ref: '#/components/parameters/TenantSlugPath'
+    - $ref: '#/components/parameters/ExamPublicIdPath'
+    - $ref: '#/components/parameters/SchemePublicIdPath'
+    post:
+      tags:
+      - Examinations and Marking Schemes
+      summary: Approve a marking scheme
+      operationId: approveMarkingScheme
+      description: 'Requires marking_schemes.approve. Under tenant, examination and scheme locks: lock_version
+        must match, the scheme must be complete (422 SCHEME_INVALID with errors.fields.issues), the previous
+        approved scheme of the version is retired, the approver, time and content hash are recorded and
+        the scheme is selected for the version. Approved content is immutable. Never automatic.'
+      security:
+      - SessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - lock_version
+              properties:
+                lock_version:
+                  type: integer
+                  minimum: 1
+      responses:
+        '200':
+          description: Scheme approved
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/MarkingSchemeDetail'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '409':
+          $ref: '#/components/responses/ExamConflict409'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '422':
+          $ref: '#/components/responses/ExamValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/exams/{examPublicId}/rubric-extractions:
+    parameters:
+    - $ref: '#/components/parameters/TenantSlugPath'
+    - $ref: '#/components/parameters/ExamPublicIdPath'
+    get:
+      tags:
+      - Examinations and Marking Schemes
+      summary: List AI extraction requests
+      operationId: listRubricExtractions
+      description: Requires marking_schemes.view. Latest 20 requests of the examination with status, attempts,
+        token usage and review flags; no document content.
+      security:
+      - SessionCookie: []
+      responses:
+        '200':
+          description: Extractions
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/RubricExtraction'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '422':
+          $ref: '#/components/responses/ExamValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+    post:
+      tags:
+      - Examinations and Marking Schemes
+      summary: Request AI-assisted marking scheme extraction
+      operationId: requestRubricExtraction
+      description: Requires marking_schemes.manage. The version must be a draft with questions and usable
+        model answer files (409 FILES_PENDING while any is being checked) and no draft scheme. The tenant's
+        AI configuration must allow the call (409 AI_NOT_CONFIGURED, AI_DISABLED, AI_MODEL_NOT_ALLOWED,
+        AI_CREDENTIAL_MISSING, AI_CREDENTIAL_INVALID, AI_BUDGET_NOT_CONFIGURED, AI_PRICING_MISSING; 503
+        AI_PROVIDER_NOT_PERMITTED). Per-tenant daily and monthly limits (429 AI_LIMIT_REACHED) plus a route
+        throttle; budget reservations are made by the job before each paid attempt (failure code
+        AI_BUDGET_EXCEEDED). Returns 202 for a new request
+        or 200 with the request already in flight for the version. The queued job validates the output and
+        creates a draft (source ai_extraction) for tutor review; nothing is approved automatically.
+      security:
+      - SessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '202':
+          description: Extraction requested (202) or already in flight (200)
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/RubricExtraction'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '409':
+          $ref: '#/components/responses/ExamConflict409'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '422':
+          $ref: '#/components/responses/ExamValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/exams/{examPublicId}/rubric-extractions/{extractionPublicId}:
+    parameters:
+    - $ref: '#/components/parameters/TenantSlugPath'
+    - $ref: '#/components/parameters/ExamPublicIdPath'
+    - name: extractionPublicId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/PublicId'
+    get:
+      tags:
+      - Examinations and Marking Schemes
+      summary: Get an AI extraction request
+      operationId: getRubricExtraction
+      description: Requires marking_schemes.view.
+      security:
+      - SessionCookie: []
+      responses:
+        '200':
+          description: Extraction
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/RubricExtraction'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '422':
+          $ref: '#/components/responses/ExamValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/exams/{examPublicId}/mark-ready:
+    parameters:
+    - $ref: '#/components/parameters/TenantSlugPath'
+    - $ref: '#/components/parameters/ExamPublicIdPath'
+    post:
+      tags:
+      - Examinations and Marking Schemes
+      summary: Mark ready
+      operationId: markExamReady
+      description: Requires examinations.manage. draft -> ready. Requires every readiness check (questions,
+        totals, question paper, model answer, approved complete marking scheme, active class with an eligible
+        tutor). Freezes the current version.
+      security:
+      - SessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          description: Transition applied
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/ExamDetail'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '409':
+          $ref: '#/components/responses/ExamConflict409'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '422':
+          $ref: '#/components/responses/ExamValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/exams/{examPublicId}/publish:
+    parameters:
+    - $ref: '#/components/parameters/TenantSlugPath'
+    - $ref: '#/components/parameters/ExamPublicIdPath'
+    post:
+      tags:
+      - Examinations and Marking Schemes
+      summary: Publish
+      operationId: publishExam
+      description: Requires examinations.manage. ready -> published. Also requires a future schedule and
+        enrolled students. Student access arrives with AIT-026; no student endpoint exists yet.
+      security:
+      - SessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          description: Transition applied
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/ExamDetail'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '409':
+          $ref: '#/components/responses/ExamConflict409'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '422':
+          $ref: '#/components/responses/ExamValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/exams/{examPublicId}/close:
+    parameters:
+    - $ref: '#/components/parameters/TenantSlugPath'
+    - $ref: '#/components/parameters/ExamPublicIdPath'
+    post:
+      tags:
+      - Examinations and Marking Schemes
+      summary: Close
+      operationId: closeExam
+      description: Requires examinations.manage. published -> closed.
+      security:
+      - SessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          description: Transition applied
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/ExamDetail'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '409':
+          $ref: '#/components/responses/ExamConflict409'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '422':
+          $ref: '#/components/responses/ExamValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/exams/{examPublicId}/archive:
+    parameters:
+    - $ref: '#/components/parameters/TenantSlugPath'
+    - $ref: '#/components/parameters/ExamPublicIdPath'
+    post:
+      tags:
+      - Examinations and Marking Schemes
+      summary: Archive
+      operationId: archiveExam
+      description: Requires examinations.manage. draft, ready or closed -> archived. Nothing is deleted.
+      security:
+      - SessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          description: Transition applied
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/ExamDetail'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '409':
+          $ref: '#/components/responses/ExamConflict409'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '422':
+          $ref: '#/components/responses/ExamValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/exams/{examPublicId}/revise:
+    parameters:
+    - $ref: '#/components/parameters/TenantSlugPath'
+    - $ref: '#/components/parameters/ExamPublicIdPath'
+    post:
+      tags:
+      - Examinations and Marking Schemes
+      summary: Create a new version
+      operationId: reviseExam
+      description: 'Requires examinations.manage. From draft (locked by an approved scheme) or ready: copies
+        questions and file references into version n+1, copies the selected approved scheme as a draft and
+        returns the exam to draft. Not allowed once published.'
+      security:
+      - SessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          description: Transition applied
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/ExamDetail'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '409':
+          $ref: '#/components/responses/ExamConflict409'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '422':
+          $ref: '#/components/responses/ExamValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/ai-settings:
+    parameters:
+    - $ref: '#/components/parameters/TenantSlugPath'
+    get:
+      tags:
+      - Tenant AI Settings
+      summary: Retrieve AI settings
+      operationId: getAiSettings
+      description: 'Requires ai_credentials.manage (tenant owners). Returns provider, availability, approved
+        models, masked credential status (never the key), budget and current-period ledger. Cache-Control:
+        no-store.'
+      security: &id001
+      - SessionCookie: []
+      responses:
+        '200':
+          description: AI settings
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/AiSettings'
+        '401': &id002
+          $ref: '#/components/responses/AuthError401'
+        '403': &id003
+          $ref: '#/components/responses/TenantForbidden403'
+        '404': &id004
+          $ref: '#/components/responses/AuthError404'
+        '429': &id005
+          $ref: '#/components/responses/AuthError429'
+    patch:
+      tags:
+      - Tenant AI Settings
+      summary: Update AI settings
+      operationId: updateAiSettings
+      description: Requires ai_credentials.manage. Enables/disables AI, selects an approved model (422 AI_MODEL_NOT_ALLOWED
+        otherwise) and sets the monthly budget (unit TOKENS or a currency with a configured price). lock_version
+        guards concurrent edits (409 STALE_SETTINGS). Audited without secrets.
+      security: *id001
+      parameters:
+      - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - lock_version
+              additionalProperties: false
+              properties:
+                lock_version:
+                  type: integer
+                  minimum: 1
+                enabled:
+                  type: boolean
+                model_code:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 120
+                budget_unit:
+                  type:
+                  - string
+                  - 'null'
+                  pattern: ^(TOKENS|[A-Z]{3})$
+                monthly_budget_limit:
+                  type:
+                  - string
+                  - 'null'
+                  pattern: ^(0|[1-9][0-9]{0,11})(\.[0-9]{1,6})?$
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/AiSettings'
+        '409':
+          $ref: '#/components/responses/ExamConflict409'
+        '419': &id006
+          $ref: '#/components/responses/AuthError419'
+        '422': &id007
+          $ref: '#/components/responses/ExamValidation422'
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '429': *id005
+  /tenants/{tenantSlug}/ai-settings/credential:
+    parameters:
+    - $ref: '#/components/parameters/TenantSlugPath'
+    put:
+      tags:
+      - Tenant AI Settings
+      summary: Save or replace the tenant's Gemini API key
+      operationId: replaceAiCredential
+      description: 'Requires ai_credentials.manage. Write-only: the key is encrypted at rest and never returned,
+        logged or audited (only its last four characters are shown). Replacing revokes the previous key.
+        Format check only; no provider call. Rate limited (ai-credentials).'
+      security: *id001
+      parameters:
+      - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - api_key
+              additionalProperties: false
+              properties:
+                api_key:
+                  type: string
+                  minLength: 20
+                  maxLength: 200
+                  pattern: ^[A-Za-z0-9._-]+$
+                  writeOnly: true
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/AiSettings'
+        '419': *id006
+        '422': *id007
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '429': *id005
+    delete:
+      tags:
+      - Tenant AI Settings
+      summary: Remove the tenant's AI key
+      operationId: removeAiCredential
+      description: Requires ai_credentials.manage. Revokes the active key; queued and retrying extraction
+        jobs stop before their next call. 404 AI_CREDENTIAL_MISSING when none is saved.
+      security: *id001
+      parameters:
+      - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          description: Removed
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/AiSettings'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '429': *id005
 components:
   headers:
     RequestId:
@@ -3268,6 +4468,741 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Enrollment'
+    ExamSummary:
+      type: object
+      required:
+      - public_id
+      - title
+      - status
+      - class
+      properties:
+        public_id:
+          $ref: '#/components/schemas/PublicId'
+        title:
+          type: string
+        status:
+          type: string
+          enum:
+          - draft
+          - ready
+          - published
+          - closed
+          - archived
+        class:
+          $ref: '#/components/schemas/ClassSummary'
+        version_no:
+          type:
+          - integer
+          - 'null'
+        maximum_marks:
+          oneOf:
+          - type: string
+            pattern: ^(0|[1-9][0-9]{0,5})(\.[0-9]{1,3})?$
+            description: Exact decimal mark (at most 3 decimals), never a float.
+          - type: 'null'
+        timezone:
+          type: string
+        opens_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        closes_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        opens_at_local:
+          type:
+          - string
+          - 'null'
+        closes_at_local:
+          type:
+          - string
+          - 'null'
+        created_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    ExamQuestion:
+      type: object
+      required:
+      - public_id
+      - question_code
+      - display_order
+      - maximum_marks
+      properties:
+        public_id:
+          $ref: '#/components/schemas/PublicId'
+        question_code:
+          type: string
+          maxLength: 50
+        display_order:
+          type: integer
+        question_text:
+          type:
+          - string
+          - 'null'
+        instructions:
+          type:
+          - string
+          - 'null'
+        maximum_marks:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,5})(\.[0-9]{1,3})?$
+          description: Exact decimal mark (at most 3 decimals), never a float.
+    ExamFile:
+      type: object
+      description: Never contains a storage disk, key or URL.
+      required:
+      - public_id
+      - purpose
+      - original_name
+      - mime
+      - size_bytes
+      - sha256
+      properties:
+        public_id:
+          $ref: '#/components/schemas/PublicId'
+        purpose:
+          type: string
+          enum:
+          - question_paper
+          - model_answer
+          - reference
+        original_name:
+          type: string
+          description: Display only.
+        mime:
+          type: string
+          enum:
+          - application/pdf
+          - image/jpeg
+          - image/png
+          - image/webp
+        size_bytes:
+          type: integer
+        page_count:
+          type:
+          - integer
+          - 'null'
+        sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        status:
+          type: string
+          enum:
+          - pending
+          - ready
+          - rejected
+          description: 'pending: awaiting isolated inspection and malware scanning. Only usable files can be downloaded
+            or used for readiness, approval and AI extraction.'
+        validation_status:
+          type: string
+          enum:
+          - pending
+          - passed
+          - rejected
+          - failed
+        scan_status:
+          type: string
+          enum:
+          - pending
+          - clean
+          - infected
+          - failed
+          - not_scanned
+          description: not_scanned is an explicit development bypass; such files are usable only in local/testing
+            environments and are never reported as clean.
+        scanner:
+          type:
+          - string
+          - 'null'
+          description: clamav, fake (testing only) or bypass.
+        rejection_code:
+          type:
+          - string
+          - 'null'
+          description: For rejected files, for example FILE_UNREADABLE, FILE_ENCRYPTED, TOO_MANY_PAGES, IMAGE_TOO_LARGE,
+            MALWARE_DETECTED, INSPECTION_TIMEOUT, INSPECTION_CRASHED, INSPECTION_INVALID_OUTPUT, SCAN_FAILED,
+            SCAN_UNAVAILABLE.
+        usable:
+          type: boolean
+          description: 'Server decision: ready and scanned (or bypassed in development only).'
+        inspected_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        uploaded_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    AiSettings:
+      type: object
+      description: Never contains the API key.
+      properties:
+        provider:
+          type: string
+          enum:
+          - gemini
+        billing_mode:
+          type: string
+          enum:
+          - tenant_key
+        enabled:
+          type: boolean
+        model_code:
+          type:
+          - string
+          - 'null'
+        models:
+          type: array
+          items:
+            type: object
+            properties:
+              code:
+                type: string
+              name:
+                type: string
+        credential:
+          type: object
+          properties:
+            configured:
+              type: boolean
+            hint:
+              type:
+              - string
+              - 'null'
+              description: Last four characters only.
+            added_at:
+              type:
+              - string
+              - 'null'
+              format: date-time
+        budget:
+          type: object
+          properties:
+            unit:
+              type:
+              - string
+              - 'null'
+            monthly_limit:
+              type:
+              - string
+              - 'null'
+            current_period:
+              type:
+              - object
+              - 'null'
+              description: Estimates, not invoices. uncertain = reservations whose billing is unknown; never
+                released automatically.
+              properties:
+                unit:
+                  type: string
+                limit:
+                  type: string
+                reserved:
+                  type: string
+                consumed:
+                  type: string
+                uncertain:
+                  type: string
+                available:
+                  type: string
+                period_start:
+                  type: string
+                period_end:
+                  type: string
+        environment_provider:
+          type: string
+          description: Server provider mode; fake is labelled as a test provider.
+        availability:
+          type: object
+          properties:
+            available:
+              type: boolean
+            code:
+              type:
+              - string
+              - 'null'
+        lock_version:
+          type: integer
+    ExamDetail:
+      allOf:
+      - $ref: '#/components/schemas/ExamSummary'
+      - type: object
+        properties:
+          description:
+            type:
+            - string
+            - 'null'
+          ready_at:
+            type:
+            - string
+            - 'null'
+            format: date-time
+          published_at:
+            type:
+            - string
+            - 'null'
+            format: date-time
+          closed_at:
+            type:
+            - string
+            - 'null'
+            format: date-time
+          archived_at:
+            type:
+            - string
+            - 'null'
+            format: date-time
+          current_version:
+            type: object
+            properties:
+              public_id:
+                $ref: '#/components/schemas/PublicId'
+              version_no:
+                type: integer
+              instructions:
+                type:
+                - string
+                - 'null'
+              maximum_marks:
+                type: string
+                pattern: ^(0|[1-9][0-9]{0,5})(\.[0-9]{1,3})?$
+                description: Exact decimal mark (at most 3 decimals), never a float.
+              question_total:
+                type: string
+                pattern: ^(0|[1-9][0-9]{0,5})(\.[0-9]{1,3})?$
+                description: Exact decimal mark (at most 3 decimals), never a float.
+              frozen_at:
+                type:
+                - string
+                - 'null'
+                format: date-time
+              editable:
+                type: boolean
+              questions:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ExamQuestion'
+              files:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ExamFile'
+              selected_marking_scheme:
+                type:
+                - string
+                - 'null'
+          versions:
+            type: array
+            items:
+              type: object
+              properties:
+                public_id:
+                  $ref: '#/components/schemas/PublicId'
+                version_no:
+                  type: integer
+                frozen_at:
+                  type:
+                  - string
+                  - 'null'
+                  format: date-time
+                current:
+                  type: boolean
+          readiness:
+            type: array
+            items:
+              type: object
+              properties:
+                code:
+                  type: string
+                passed:
+                  type: boolean
+                message:
+                  type: string
+    CreateExamRequest:
+      type: object
+      required:
+      - class_id
+      - title
+      - maximum_marks
+      description: status, tenant_id and current_version_id are prohibited.
+      properties:
+        class_id:
+          $ref: '#/components/schemas/PublicId'
+        title:
+          type: string
+          maxLength: 200
+        description:
+          type:
+          - string
+          - 'null'
+          maxLength: 5000
+        instructions:
+          type:
+          - string
+          - 'null'
+          maxLength: 10000
+        maximum_marks:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,5})(\.[0-9]{1,3})?$
+          description: Exact decimal mark (at most 3 decimals), never a float.
+        opens_at_local:
+          type:
+          - string
+          - 'null'
+          description: Tenant-local YYYY-MM-DDTHH:MM
+        closes_at_local:
+          type:
+          - string
+          - 'null'
+    ReplaceQuestionsRequest:
+      type: object
+      required:
+      - questions
+      properties:
+        questions:
+          type: array
+          maxItems: 200
+          items:
+            type: object
+            required:
+            - question_code
+            - maximum_marks
+            properties:
+              public_id:
+                $ref: '#/components/schemas/PublicId'
+              question_code:
+                type: string
+                pattern: ^[0-9A-Za-z]{1,10}(\([0-9A-Za-z]{1,10}\)){0,3}$
+              question_text:
+                type:
+                - string
+                - 'null'
+                maxLength: 5000
+              instructions:
+                type:
+                - string
+                - 'null'
+                maxLength: 2000
+              maximum_marks:
+                type: string
+                pattern: ^(0|[1-9][0-9]{0,5})(\.[0-9]{1,3})?$
+                description: Exact decimal mark (at most 3 decimals), never a float.
+    MarkingSchemeSummary:
+      type: object
+      properties:
+        public_id:
+          $ref: '#/components/schemas/PublicId'
+        version_no:
+          type: integer
+        exam_version_no:
+          type: integer
+        exam_version_current:
+          type: boolean
+        status:
+          type: string
+          enum:
+          - draft
+          - approved
+          - retired
+        source:
+          type: string
+          enum:
+          - manual
+          - ai_extraction
+          - copy
+        ai_provider:
+          type:
+          - string
+          - 'null'
+          description: Provider that produced AI suggestions; "fake" is the non-AI test provider (never real AI output).
+        selected:
+          type: boolean
+        lock_version:
+          type: integer
+        approved_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        content_hash:
+          type:
+          - string
+          - 'null'
+        created_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    MarkingCriterion:
+      type: object
+      required:
+      - code
+      - maximum_marks
+      properties:
+        code:
+          type: string
+          pattern: ^[A-Za-z0-9_-]{1,50}$
+        description:
+          type: string
+        maximum_marks:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,5})(\.[0-9]{1,3})?$
+          description: Exact decimal mark (at most 3 decimals), never a float.
+        required_concepts:
+          type: array
+          items:
+            type: string
+    ModelAnswer:
+      type: object
+      properties:
+        canonical_answer:
+          type: string
+        accepted_alternatives:
+          type: array
+          items:
+            type: string
+        allowed_marks:
+          type: array
+          items:
+            type: string
+            pattern: ^(0|[1-9][0-9]{0,5})(\.[0-9]{1,3})?$
+            description: Exact decimal mark (at most 3 decimals), never a float.
+        required_concepts:
+          type: array
+          items:
+            type: string
+        semantic_instructions:
+          type:
+          - string
+          - 'null'
+        incorrect_guidance:
+          type:
+          - string
+          - 'null'
+        explanation:
+          type:
+          - string
+          - 'null'
+        tutor_notes:
+          type:
+          - string
+          - 'null'
+        ai_suggested:
+          type: boolean
+          description: True until a tutor edits the AI suggestion.
+        ai_flags:
+          type: array
+          items:
+            type: string
+        criteria:
+          type: array
+          items:
+            $ref: '#/components/schemas/MarkingCriterion'
+    MarkingSchemeDetail:
+      allOf:
+      - $ref: '#/components/schemas/MarkingSchemeSummary'
+      - type: object
+        properties:
+          editable:
+            type: boolean
+          exam_maximum_marks:
+            type: string
+            pattern: ^(0|[1-9][0-9]{0,5})(\.[0-9]{1,3})?$
+            description: Exact decimal mark (at most 3 decimals), never a float.
+          questions:
+            type: array
+            items:
+              type: object
+              properties:
+                question:
+                  $ref: '#/components/schemas/ExamQuestion'
+                answer:
+                  oneOf:
+                  - $ref: '#/components/schemas/ModelAnswer'
+                  - type: 'null'
+          issues:
+            type: array
+            items:
+              type: object
+              properties:
+                question_code:
+                  type:
+                  - string
+                  - 'null'
+                field:
+                  type: string
+                code:
+                  type: string
+                message:
+                  type: string
+    SaveMarkingSchemeRequest:
+      type: object
+      required:
+      - lock_version
+      - answers
+      description: status and ai_suggested are prohibited.
+      properties:
+        lock_version:
+          type: integer
+          minimum: 1
+        answers:
+          type: array
+          maxItems: 200
+          items:
+            type: object
+            required:
+            - question_id
+            properties:
+              question_id:
+                $ref: '#/components/schemas/PublicId'
+              canonical_answer:
+                type:
+                - string
+                - 'null'
+                maxLength: 5000
+              accepted_alternatives:
+                type: array
+                maxItems: 50
+                items:
+                  type: string
+                  maxLength: 500
+              allowed_marks:
+                type: array
+                maxItems: 50
+                items:
+                  type: string
+                  pattern: ^(0|[1-9][0-9]{0,5})(\.[0-9]{1,3})?$
+                  description: Exact decimal mark (at most 3 decimals), never a float.
+              required_concepts:
+                type: array
+                maxItems: 50
+                items:
+                  type: string
+                  maxLength: 500
+              semantic_instructions:
+                type:
+                - string
+                - 'null'
+              incorrect_guidance:
+                type:
+                - string
+                - 'null'
+              explanation:
+                type:
+                - string
+                - 'null'
+              tutor_notes:
+                type:
+                - string
+                - 'null'
+              criteria:
+                type: array
+                maxItems: 20
+                items:
+                  $ref: '#/components/schemas/MarkingCriterion'
+    RubricExtraction:
+      type: object
+      description: No document content or credentials.
+      properties:
+        public_id:
+          $ref: '#/components/schemas/PublicId'
+        is_test_provider:
+          type: boolean
+          description: True for the non-AI test provider (local/testing only).
+        credential_source:
+          type:
+          - string
+          - 'null'
+          enum:
+          - tenant
+          - platform_research
+          - none
+          - null
+        status:
+          type: string
+          enum:
+          - pending
+          - running
+          - succeeded
+          - failed
+        exam_version:
+          type:
+          - string
+          - 'null'
+        marking_scheme:
+          type:
+          - string
+          - 'null'
+          description: Draft created for review, if any.
+        provider:
+          type: string
+        model:
+          type: string
+        model_version:
+          type:
+          - string
+          - 'null'
+        prompt_version:
+          type: string
+        attempt_count:
+          type: integer
+        max_attempts:
+          type: integer
+          maximum: 3
+        failure_code:
+          type:
+          - string
+          - 'null'
+        flags:
+          type: array
+          items:
+            type: object
+            properties:
+              question_code:
+                type:
+                - string
+                - 'null'
+              code:
+                type: string
+              message:
+                type: string
+        suggested_questions:
+          type: integer
+        usage:
+          type: object
+          properties:
+            input_tokens:
+              type:
+              - integer
+              - 'null'
+            output_tokens:
+              type:
+              - integer
+              - 'null'
+            total_tokens:
+              type:
+              - integer
+              - 'null'
+            duration_ms:
+              type:
+              - integer
+              - 'null'
+        requested_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        finished_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
   responses:
     InternalError:
       description: Unexpected internal error
@@ -3440,6 +5375,26 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
+    ExamConflict409:
+      description: A lifecycle or versioning rule refused the request. errors.code is one of EXAM_NOT_READY
+        (errors.fields.readiness lists failed checks), INVALID_TRANSITION, EXAM_STATUS, VERSION_LOCKED, VERSION_EDITABLE,
+        TOO_MANY_FILES, DRAFT_EXISTS, STALE_SCHEME, SCHEME_APPROVED, SCHEME_VERSION_OUTDATED, NO_QUESTIONS,
+        NO_MODEL_ANSWER_FILE, FILE_NOT_AVAILABLE, FILES_NOT_VALIDATED, FILES_PENDING, STORAGE_QUOTA_EXCEEDED
+        or an AI configuration code (AI_NOT_CONFIGURED, AI_DISABLED, AI_MODEL_NOT_ALLOWED, AI_CREDENTIAL_MISSING,
+        AI_CREDENTIAL_INVALID, AI_BUDGET_NOT_CONFIGURED, AI_PRICING_MISSING).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    ExamValidation422:
+      description: 'Validation failed (VALIDATION_ERROR with errors.fields) or: CLASS_INACTIVE, SUBJECT_INACTIVE,
+        QUESTION_NOT_FOUND, DUPLICATE_QUESTION, SCHEME_INVALID, FILE_TYPE_NOT_ALLOWED, FILE_TYPE_MISMATCH,
+        FILE_UNREADABLE, FILE_ENCRYPTED, FILE_TOO_LARGE, FILE_EMPTY, TOO_MANY_PAGES, IMAGE_TOO_LARGE, UPLOAD_FAILED
+        or AI_INPUT_TOO_LARGE.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
   securitySchemes:
     SessionCookie:
       type: apiKey
@@ -3502,5 +5457,26 @@ components:
       in: path
       required: true
       description: Class public identifier within the resolved tenant.
+      schema:
+        $ref: '#/components/schemas/PublicId'
+    ExamPublicIdPath:
+      name: examPublicId
+      in: path
+      required: true
+      description: Examination public identifier within the resolved tenant.
+      schema:
+        $ref: '#/components/schemas/PublicId'
+    SchemePublicIdPath:
+      name: schemePublicId
+      in: path
+      required: true
+      description: Marking scheme public identifier of a version of this examination.
+      schema:
+        $ref: '#/components/schemas/PublicId'
+    FilePublicIdPath:
+      name: filePublicId
+      in: path
+      required: true
+      description: Stored file public identifier attached to this examination.
       schema:
         $ref: '#/components/schemas/PublicId'

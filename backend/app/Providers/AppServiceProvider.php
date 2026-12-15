@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Modules\AI\Providers\FakeAiProvider;
+use App\Modules\Files\Scanning\FakeScanner;
 use App\Modules\Tenant\Services\TenantContext;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -14,7 +16,11 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->scoped(TenantContext::class);
-        //
+
+        // Test doubles keep state for assertions. AiProviderResolver and
+        // ScannerResolver refuse them outside local/testing environments.
+        $this->app->singleton(FakeAiProvider::class);
+        $this->app->singleton(FakeScanner::class);
     }
 
     public function boot(): void
@@ -70,6 +76,28 @@ class AppServiceProvider extends ServiceProvider
                 Limit::perMinute(30)->by('student-credentials-user:'.$userKey),
                 Limit::perHour(400)->by('student-credentials-tenant:'.$request->route('tenantSlug')),
             ];
+        });
+
+        // AIT-024: file uploads (each is inspected and stored).
+        RateLimiter::for('exam-file-upload', function (Request $request) {
+            return [
+                Limit::perMinute(30)->by('exam-file-user:'.($request->user()?->getAuthIdentifier() ?? $request->ip())),
+                Limit::perHour(300)->by('exam-file-tenant:'.$request->route('tenantSlug')),
+            ];
+        });
+
+        // AIT-025: AI extraction requests (paid provider calls). The service
+        // also enforces daily and monthly per-tenant limits.
+        RateLimiter::for('ai-extraction', function (Request $request) {
+            return [
+                Limit::perMinute(5)->by('ai-extraction-user:'.($request->user()?->getAuthIdentifier() ?? $request->ip())),
+                Limit::perHour(20)->by('ai-extraction-tenant:'.$request->route('tenantSlug')),
+            ];
+        });
+
+        // Tenant AI credential changes (owner only).
+        RateLimiter::for('ai-credentials', function (Request $request) {
+            return Limit::perMinute(5)->by('ai-credentials:'.($request->user()?->getAuthIdentifier() ?? $request->ip()));
         });
 
         RateLimiter::for('password-change', function (Request $request) {

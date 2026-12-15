@@ -1,15 +1,19 @@
 <?php
 
 use App\Http\Middleware\RequestIdMiddleware;
+use App\Modules\AI\Console\ReconcileReservations;
+use App\Modules\AI\Console\SetPriceVersion;
 use App\Modules\Auth\Middleware\EnsureActiveUser;
 use App\Modules\Auth\Middleware\EnsurePasswordIsCurrent;
 use App\Modules\Auth\Middleware\EnsureSessionAuthentication;
 use App\Modules\Auth\Middleware\EnsureStatefulRequest;
 use App\Modules\Auth\Middleware\RequirePlatformPermission;
 use App\Modules\Auth\Middleware\RequireTenantPermission;
+use App\Modules\Files\Console\PruneOrphanedFiles;
 use App\Modules\Tenant\Middleware\ResolveTenantMiddleware;
 use App\Support\Api\ApiExceptionRenderer;
 use App\Support\Api\RequestId;
+use App\Support\Console\CheckDeploymentConfiguration;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -25,6 +29,12 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
     )
+    ->withCommands([
+        PruneOrphanedFiles::class,
+        SetPriceVersion::class,
+        ReconcileReservations::class,
+        CheckDeploymentConfiguration::class,
+    ])
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->prepend(RequestIdMiddleware::class);
 

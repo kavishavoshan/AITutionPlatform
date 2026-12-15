@@ -93,6 +93,11 @@ export function academicKey(
   ] as const;
 }
 
+/** Tenant and signed-in user for scoped query keys (shared with examination hooks). */
+export function useAcademicScope() {
+  return useTenantRef();
+}
+
 function useTenantRef() {
   const context = useActiveTenant();
   const { user } = useSession();
