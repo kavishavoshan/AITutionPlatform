@@ -79,13 +79,13 @@ describe("Examination list", () => {
     expect(screen.getByRole("button", { name: "New examination" })).toBeInTheDocument();
   });
 
-  it("keeps the placeholder for students", () => {
+  it("gives students their own portal instead of the management list", () => {
     setLocation("/t/alpha-tuition/student/examinations", "", { workspace: "student" });
 
     render(<ExaminationsRoute />, makeContext(["student"]));
 
     expect(exams.listExams).not.toHaveBeenCalled();
-    expect(screen.getByText(/coming soon/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "My examinations" })).toBeInTheDocument();
   });
 
   it("validates marks and schedule before creating", async () => {

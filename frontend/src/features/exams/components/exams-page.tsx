@@ -24,7 +24,7 @@ import {
   useActiveTenant,
   useTenantPermission,
 } from "@/features/auth/components/active-tenant-provider";
-import { TenantModulePage } from "@/features/workspaces/components/tenant-pages";
+import { StudentExamsPage } from "@/features/submissions/components/student-exams-page";
 import { CreateExamDialog } from "@/features/exams/components/create-exam-dialog";
 import { ExamStatusBadge, useFormatInstant } from "@/features/exams/components/exam-badges";
 import { useDebouncedSearch } from "@/hooks/academics/use-debounced-search";
@@ -37,17 +37,13 @@ import type { ExamListFilters } from "@/types/exams";
 const STATUSES = ["draft", "ready", "published", "closed", "archived"] as const;
 
 /**
- * /examinations: staff management list. Students keep the placeholder until
- * student examinations are delivered (AIT-026).
+ * /examinations: staff management list; students get their own
+ * examination portal (AIT-026).
  */
 export function ExaminationsRoute() {
   const params = useParams<{ workspace: string }>();
 
-  return params.workspace === "student" ? (
-    <TenantModulePage moduleSlug="examinations" />
-  ) : (
-    <ExamsPage />
-  );
+  return params.workspace === "student" ? <StudentExamsPage /> : <ExamsPage />;
 }
 
 export function ExamsPage() {

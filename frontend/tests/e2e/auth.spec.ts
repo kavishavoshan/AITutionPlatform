@@ -14,6 +14,10 @@ let backend: MockBackend;
 // on a cold dev server each hop can include on-demand route compilation.
 const NAVIGATION = { timeout: 45_000 };
 
+// The test budget must exceed the step timeouts above: first visits compile
+// routes in the dev server (same convention as academics.spec.ts).
+test.describe.configure({ timeout: 90_000 });
+
 test.beforeEach(async ({ context }) => {
   backend = new MockBackend(context);
   await backend.install();

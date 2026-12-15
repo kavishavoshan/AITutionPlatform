@@ -12,6 +12,7 @@ use App\Models\ExamVersion;
 use App\Models\MarkingSchemeVersion;
 use App\Modules\Classroom\Services\ClassroomAccess;
 use App\Modules\MarkingScheme\Services\MarkingSchemeCopier;
+use App\Modules\Submission\Services\SubmissionWindow;
 use App\Modules\Tenant\Services\ActorAuthorization;
 use App\Modules\Tenant\Services\TenantContext;
 use App\Support\Audit\AuditLogger;
@@ -345,6 +346,16 @@ final class ExamService
     public function archive(string $publicId): array
     {
         return $this->transition($publicId, [Exam::DRAFT, Exam::READY, Exam::CLOSED], function (Exam $exam): void {
+            // Students may still finalize files uploaded before the close during the
+            // inspection grace period (AIT-027); archiving would cut that short.
+            $graceUntil = SubmissionWindow::finalizeUntil($exam);
+
+            $draftsWaiting = DB::table('submissions')->where('exam_id', $exam->id)->where('status', 'draft')->exists();
+
+            if ($exam->status === Exam::CLOSED && $graceUntil !== null && now()->lessThan($graceUntil) && $draftsWaiting) {
+                throw new ApiException('Students can still submit files checked during the grace period. Archive after '.$graceUntil->toIso8601String().'.', 'SUBMISSION_GRACE_ACTIVE', 409);
+            }
+
             $exam->forceFill(['status' => Exam::ARCHIVED, 'archived_at' => now()])->save();
         }, 'exam.archived');
     }

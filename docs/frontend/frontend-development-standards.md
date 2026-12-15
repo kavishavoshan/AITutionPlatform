@@ -391,6 +391,14 @@ and authorization controls.
 - Label output of the test provider (`is_test_provider`, scheme `ai_provider === "fake"`) as not real AI.
 - Secrets (AI keys) are write-only: password inputs, cleared from component state on submit, mutation state reset when the request ends, never rendered (only the last four characters from the server), never placed in query caches or browser storage.
 
+### 18d. Student portal and submissions (AIT-026/027)
+
+- Student pages use `/my/*` endpoints only; staff pages must never render in the student workspace (check the workspace and permissions, the backend enforces it regardless).
+- Answer files are uploaded through `useUploadAnswer` (tenant-bound, not cached) and fetched only as Blobs; never store answer papers or submission data in browser storage.
+- Show the server's deadline, availability and grace (`schedule`), never the device clock, for submission decisions.
+- Finalization must send the `lock_version` the student reviewed and show the page order in the confirmation; handle `STALE_SUBMISSION` with a reload action and treat `already_submitted` as success.
+- Poll a draft only while files are pending; ordering controls must be keyboard accessible (buttons, not drag-only).
+
 ## 19. Environment Configuration
 
 Public frontend configuration is validated using Zod.

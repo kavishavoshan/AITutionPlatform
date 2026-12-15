@@ -1,5 +1,5 @@
 import { RouteBoundary } from "@/features/auth/components/route-boundary";
-import { ExamDetailPage } from "@/features/exams/components/exam-detail-page";
+import { ExamDetailRoute } from "@/features/submissions/components/exam-detail-route";
 import { TenantModuleGate } from "@/features/tenant-admin/components/module-gate";
 
 // Rendered only after client-side authorization in the parent layout, which
@@ -10,7 +10,7 @@ export default function Page() {
   return (
     <RouteBoundary>
       <TenantModuleGate moduleSlug="examinations">
-        <ExamDetailPage />
+        <ExamDetailRoute />
       </TenantModuleGate>
     </RouteBoundary>
   );

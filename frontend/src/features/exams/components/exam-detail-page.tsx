@@ -283,6 +283,7 @@ export function ExamDetailPage() {
   const workspace = isTenantWorkspace(params.workspace) ? params.workspace : "owner";
   const validId = publicIdSchema.safeParse(params.examId).success;
   const canManage = useTenantPermission("examinations.manage");
+  const canViewSubmissions = useTenantPermission("submissions.view");
   const exam = useExam(validId ? params.examId : "");
 
   if (!context) return null;
@@ -339,6 +340,14 @@ export function ExamDetailPage() {
       <div className="flex flex-wrap items-center gap-3">
         <ExamStatusBadge status={data.status} />
         {canManage && <LifecycleActions exam={data} />}
+        {canViewSubmissions && ["published", "closed", "archived"].includes(data.status) && (
+          <Link
+            href={`${base}/${encodeURIComponent(data.public_id)}/submissions`}
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+          >
+            {t("staffSubmissions.open")}
+          </Link>
+        )}
       </div>
       {data.status === "published" && (
         <p className="text-sm text-muted-foreground">{t("exams.publishedNotice")}</p>

@@ -121,7 +121,17 @@ The application account needs SELECT/INSERT/UPDATE/DELETE on application tables,
 
 The private disk (`storage/app/private/academic` or the S3 bucket) must not be web-served and should be backed up together with the database (file rows reference objects by key). Restores must keep both in step; the pruner removes objects without rows after the grace period.
 
-## 9. Production blockers (until done)
+## 9. Student submissions (AIT-026/027)
+
+- Development database: `php artisan migrate` applies five more migrations (`2026_12_16_090000` … `090400`). No seeder or permission change.
+- Answer papers use the same `files` queue, inspector sandbox and ClamAV scanner. Size the `files` workers for deadline peaks and keep clamd highly available near deadlines: files rejected after the close cannot be replaced by students.
+- `config/submissions.php` (env `SUBMISSIONS_*`, values clamped to safe bounds): per-submission files/size/pages, finalization grace (30 minutes, 0–120), pending limits per student (10) and per tenant (300), aggregate uploads per tenant per hour (3000), uploads per student per hour (60), answer-paper storage per tenant (10 GB, separate from the 2 GB staff quota).
+- Worker timeouts must match the jobs: `files` worker `--timeout=210` (inspection job 180 s), `ai` worker `--timeout=480`, `retry_after` 600. Never run a worker with the default 60-second timeout.
+- AIT-028 must add a durable handoff (recovery sweep over finalized `submitted` revisions or a transactional outbox); the after-commit event alone can be lost.
+- The scheduler's `academic-files:prune-orphans` also purges drafts that can no longer be finalized.
+- Server clocks must be synchronized (NTP); deadlines use server UTC time.
+
+## 10. Production blockers (until done)
 
 1. ClamAV installed, configured and probed.
 2. Inspector sandbox prefix configured and tested.

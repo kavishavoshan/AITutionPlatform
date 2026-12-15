@@ -95,6 +95,25 @@ class AppServiceProvider extends ServiceProvider
             ];
         });
 
+        // AIT-027: student answer uploads and submission actions.
+        // Per user only: one student can never exhaust an allowance shared by the class.
+        RateLimiter::for('answer-upload', function (Request $request) {
+            $user = 'answer-upload-user:'.($request->user()?->getAuthIdentifier() ?? $request->ip());
+
+            return [Limit::perMinute(30)->by($user), Limit::perHour(300)->by($user.':hour')];
+        });
+
+        RateLimiter::for('submission-actions', function (Request $request) {
+            $user = 'submission-actions:'.($request->user()?->getAuthIdentifier() ?? $request->ip());
+
+            return [Limit::perMinute(30)->by($user), Limit::perHour(600)->by($user.':hour')];
+        });
+
+        // Private file downloads (each is audited).
+        RateLimiter::for('submission-download', function (Request $request) {
+            return Limit::perMinute(60)->by('submission-download:'.($request->user()?->getAuthIdentifier() ?? $request->ip()));
+        });
+
         // Tenant AI credential changes (owner only).
         RateLimiter::for('ai-credentials', function (Request $request) {
             return Limit::perMinute(5)->by('ai-credentials:'.($request->user()?->getAuthIdentifier() ?? $request->ip()));

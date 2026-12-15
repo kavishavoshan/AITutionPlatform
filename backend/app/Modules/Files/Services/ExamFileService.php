@@ -78,13 +78,16 @@ final class ExamFileService
                 }
 
                 // The tenant row is locked (lockExam), so these counts cannot race.
-                $pending = StoredFile::query()->where('status', StoredFile::STATUS_PENDING)->count();
+                // Student answer papers have their own limits (config/submissions.php).
+                $pending = StoredFile::query()->where('status', StoredFile::STATUS_PENDING)->where('purpose', '<>', 'answer_paper')->count();
 
                 if ($pending >= (int) config('academic_files.max_pending_per_tenant')) {
                     throw new ApiException('Several files are still being checked. Wait for them to finish, then try again.', 'FILE_INSPECTION_BUSY', 429);
                 }
 
-                $storedBytes = (int) StoredFile::query()->whereIn('status', [StoredFile::STATUS_PENDING, StoredFile::STATUS_READY])->sum('size_bytes');
+                // Staff examination files only: answer papers have their own quota (config/submissions.php).
+                $storedBytes = (int) StoredFile::query()->where('purpose', '<>', 'answer_paper')
+                    ->whereIn('status', [StoredFile::STATUS_PENDING, StoredFile::STATUS_READY])->sum('size_bytes');
 
                 if ($storedBytes + $details['size_bytes'] > (int) config('academic_files.max_tenant_storage_mb') * 1024 * 1024) {
                     throw new ApiException('The file storage limit for this tuition business has been reached.', 'STORAGE_QUOTA_EXCEEDED', 409);
