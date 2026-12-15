@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 
 import { MockBackend, USERS } from "./support/mock-backend";
 import { installExamMock } from "./support/mock-exams";
+import { installSubmissionMock } from "./support/mock-submissions";
 import { installTenantAdminMock } from "./support/mock-tenant-admin";
 
 /*
@@ -21,6 +22,7 @@ test.beforeEach(async ({ context }) => {
   backend = new MockBackend(context);
   installTenantAdminMock(backend);
   installExamMock(backend);
+  installSubmissionMock(backend);
   await backend.install();
 });
 
@@ -78,10 +80,28 @@ test("tutor without management sees no examination controls on a phone", async (
   await expect(page.getByText("No examinations")).toBeVisible();
 });
 
-test("students keep the examinations placeholder", async ({ page }) => {
+test("student opens an examination, uploads answer pages and submits", async ({ page }) => {
   await backend.signInAs(USERS.student);
   await page.goto("/t/alpha-tuition/student/examinations");
 
-  await expect(page.getByText(/coming soon/i)).toBeVisible(NAVIGATION);
-  expect(backend.calls.filter((call) => call.path.includes("/exams"))).toHaveLength(0);
+  await expect(page.getByRole("heading", { name: "My examinations" })).toBeVisible(NAVIGATION);
+  await page.getByRole("link", { name: /Science term test/ }).click();
+  await expect(page.getByRole("heading", { name: "Science term test" })).toBeVisible(NAVIGATION);
+  await expect(page.getByText("පරිසරය")).toBeVisible();
+
+  await page.getByRole("button", { name: "Start answer submission" }).click();
+  await expect(page.getByText("Add your answer pages")).toBeVisible(NAVIGATION);
+
+  await page.locator('input[type="file"][multiple]').setInputFiles({
+    name: "page.jpg",
+    mimeType: "image/jpeg",
+    buffer: Buffer.from("synthetic answer page"),
+  });
+  // Pending first, then ready after the background check (polling).
+  await expect(page.getByText("Ready to submit")).toBeVisible({ timeout: 20_000 });
+
+  await page.getByRole("button", { name: "Submit answers" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Submit answers" }).click();
+  await expect(page.getByText(/Answers submitted/)).toBeVisible();
+  await expect(page.getByText("Reference: 01KCE2ESVBM1SS10N000000001")).toBeVisible();
 });

@@ -8,6 +8,9 @@ use App\Modules\Files\Controllers\ExamFileController;
 use App\Modules\MarkingScheme\Controllers\MarkingSchemeController;
 use App\Modules\Student\Controllers\StudentController;
 use App\Modules\Student\Controllers\StudentImportController;
+use App\Modules\Submission\Controllers\StaffSubmissionController;
+use App\Modules\Submission\Controllers\StudentExamController;
+use App\Modules\Submission\Controllers\StudentSubmissionController;
 use App\Modules\Tenant\Controllers\TenantSettingsController;
 use App\Modules\User\Controllers\TenantUserController;
 use Illuminate\Support\Facades\Route;
@@ -238,6 +241,47 @@ Route::prefix('tenants/{tenantSlug}')
         Route::get('/my/classes', [ClassroomController::class, 'mine'])
             ->middleware('permission.tenant:student.classes.view')
             ->name('my.classes');
+
+        /*
+         * Student examination portal (AIT-026) and answer submissions
+         * (AIT-027): own record, own enrollments and own submissions only
+         * (StudentExamAccess). Staff have no student permissions here.
+         */
+        Route::get('/my/exams', [StudentExamController::class, 'index'])
+            ->middleware('permission.tenant:student.examinations.view')->name('my.exams.index');
+        Route::get('/my/exams/{examPublicId}', [StudentExamController::class, 'show'])
+            ->where('examPublicId', $ulid)
+            ->middleware('permission.tenant:student.examinations.view')->name('my.exams.show');
+        Route::get('/my/exams/{examPublicId}/files/{filePublicId}', [StudentExamController::class, 'questionPaper'])
+            ->where(['examPublicId' => $ulid, 'filePublicId' => $ulid])
+            ->middleware(['permission.tenant:student.examinations.view', 'throttle:submission-download'])->name('my.exams.files.download');
+        Route::post('/my/exams/{examPublicId}/submissions', [StudentSubmissionController::class, 'start'])
+            ->where('examPublicId', $ulid)
+            ->middleware(['permission.tenant:student.submissions.create', 'throttle:submission-actions'])->name('my.exams.submissions.start');
+
+        Route::get('/my/submissions', [StudentSubmissionController::class, 'index'])
+            ->middleware('permission.tenant:student.submissions.view')->name('my.submissions.index');
+        Route::prefix('my/submissions/{submissionPublicId}')
+            ->where(['submissionPublicId' => $ulid])
+            ->name('my.submissions.')
+            ->group(function () use ($ulid): void {
+                Route::get('/', [StudentSubmissionController::class, 'show'])
+                    ->middleware('permission.tenant:student.submissions.view')->name('show');
+                Route::delete('/', [StudentSubmissionController::class, 'discard'])
+                    ->middleware(['permission.tenant:student.submissions.create', 'throttle:submission-actions'])->name('discard');
+                Route::post('/files', [StudentSubmissionController::class, 'upload'])
+                    ->middleware(['permission.tenant:student.submissions.create', 'throttle:answer-upload'])->name('files.store');
+                Route::put('/files/order', [StudentSubmissionController::class, 'reorder'])
+                    ->middleware(['permission.tenant:student.submissions.create', 'throttle:submission-actions'])->name('files.order');
+                Route::get('/files/{filePublicId}', [StudentSubmissionController::class, 'download'])
+                    ->where('filePublicId', $ulid)
+                    ->middleware(['permission.tenant:student.submissions.view', 'throttle:submission-download'])->name('files.download');
+                Route::delete('/files/{filePublicId}', [StudentSubmissionController::class, 'removeFile'])
+                    ->where('filePublicId', $ulid)
+                    ->middleware(['permission.tenant:student.submissions.create', 'throttle:submission-actions'])->name('files.destroy');
+                Route::post('/finalize', [StudentSubmissionController::class, 'finalize'])
+                    ->middleware(['permission.tenant:student.submissions.create', 'throttle:submission-actions'])->name('finalize');
+            });
         /*
          * Examinations (AIT-023), examination files (AIT-024) and marking
          * schemes with AI-assisted extraction (AIT-025). Access is limited to
@@ -290,6 +334,19 @@ Route::prefix('tenants/{tenantSlug}')
                 Route::get('/rubric-extractions/{extractionPublicId}', [MarkingSchemeController::class, 'extraction'])
                     ->where('extractionPublicId', $ulid)
                     ->middleware('permission.tenant:marking_schemes.view')->name('rubric-extractions.show');
+
+                // Submission monitoring (AIT-027): finalized submissions of visible examinations.
+                Route::get('/submissions', [StaffSubmissionController::class, 'index'])
+                    ->middleware('permission.tenant:submissions.view')->name('submissions.index');
+                Route::get('/submissions/{submissionPublicId}', [StaffSubmissionController::class, 'show'])
+                    ->where('submissionPublicId', $ulid)
+                    ->middleware('permission.tenant:submissions.view')->name('submissions.show');
+                Route::get('/submissions/{submissionPublicId}/files/{filePublicId}', [StaffSubmissionController::class, 'download'])
+                    ->where(['submissionPublicId' => $ulid, 'filePublicId' => $ulid])
+                    ->middleware(['permission.tenant:submissions.view', 'throttle:submission-download'])->name('submissions.files.download');
+                Route::post('/students/{studentPublicId}/resubmission', [StaffSubmissionController::class, 'allowResubmission'])
+                    ->where('studentPublicId', $ulid)
+                    ->middleware('permission.tenant:examinations.manage')->name('students.resubmission');
 
                 Route::prefix('marking-schemes/{schemePublicId}')
                     ->where(['schemePublicId' => $ulid])

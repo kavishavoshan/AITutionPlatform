@@ -10,6 +10,10 @@ import { installTenantAdminMock } from "./support/mock-tenant-admin";
 
 const NAVIGATION = { timeout: 45_000 };
 
+// The test budget must exceed the step timeouts above: first visits compile
+// routes in the dev server (same convention as academics.spec.ts).
+test.describe.configure({ timeout: 90_000 });
+
 let backend: MockBackend;
 
 test.beforeEach(async ({ context }) => {

@@ -23,6 +23,10 @@ tags:
   description: Students, bulk import, subjects, classes, tutor assignment and enrollment (AIT-021, AIT-022)
 - name: Tenant AI Settings
   description: Owner-managed tenant AI credentials, model and budget (AIT-025)
+- name: Student Portal and Submissions
+  description: Student examination portal and answer submissions (AIT-026, AIT-027)
+- name: Submission Monitoring
+  description: Owner and tutor submission monitoring (AIT-027)
 - name: Examinations and Marking Schemes
   description: Examinations, private examination files, marking schemes and AI-assisted extraction (AIT-023, AIT-024, AIT-025)
 paths:
@@ -3203,6 +3207,727 @@ paths:
         '403': *id003
         '404': *id004
         '429': *id005
+  /tenants/{tenantSlug}/my/exams:
+    parameters:
+    - &id001
+      $ref: '#/components/parameters/TenantSlugPath'
+    get:
+      tags:
+      - Student Portal and Submissions
+      summary: List my examinations
+      operationId: listMyExams
+      description: Requires student.examinations.view. Published or closed examinations of classes with
+        an active enrollment, plus examinations the student has submitted (history). Drafts and unpublished
+        examinations are never returned.
+      security: &id002
+      - SessionCookie: []
+      parameters:
+      - &id005
+        $ref: '#/components/parameters/PageQuery'
+      - &id006
+        $ref: '#/components/parameters/PerPageQuery'
+      - name: search
+        in: query
+        schema:
+          type: string
+          maxLength: 100
+      - name: availability
+        in: query
+        schema:
+          type: string
+          enum:
+          - upcoming
+          - open
+          - closed
+      - name: submission
+        in: query
+        schema:
+          type: string
+          enum:
+          - submitted
+          - not_submitted
+      responses:
+        '200':
+          description: Examinations
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/StudentExamSummary'
+                    meta:
+                      $ref: '#/components/schemas/PaginatedMeta'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '409':
+          $ref: '#/components/responses/SubmissionConflict409'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/my/exams/{examPublicId}:
+    parameters:
+    - *id001
+    - &id003
+      name: examPublicId
+      in: path
+      required: true
+      schema: &id004
+        type: string
+        pattern: ^[0-7][0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{25}$
+    get:
+      tags:
+      - Student Portal and Submissions
+      summary: Examination detail (student view)
+      operationId: getMyExam
+      description: 'Student-safe detail: instructions, questions and marks and question papers only after
+        opening (never if the examination was closed before opening), requirements, attempts and own submissions.
+        Never includes model answers, marking schemes, AI data, tutor descriptions or question marking notes.'
+      security: *id002
+      responses:
+        '200':
+          description: Examination
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/StudentExamDetail'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '409':
+          $ref: '#/components/responses/SubmissionConflict409'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/my/exams/{examPublicId}/files/{filePublicId}:
+    parameters:
+    - *id001
+    - *id003
+    - &id009
+      name: filePublicId
+      in: path
+      required: true
+      schema: *id004
+    get:
+      tags:
+      - Student Portal and Submissions
+      summary: Download the question paper
+      operationId: downloadQuestionPaper
+      description: Question papers of the current version only, usable files only (409 FILE_NOT_AVAILABLE),
+        after opening. Audited. Rate limited (submission-download).
+      security: *id002
+      parameters:
+      - &id010
+        name: disposition
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - inline
+      responses:
+        '200': &id011
+          description: File stream (private, no-store, nosniff, sandboxed)
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '409':
+          $ref: '#/components/responses/SubmissionConflict409'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/my/exams/{examPublicId}/submissions:
+    parameters:
+    - *id001
+    - *id003
+    post:
+      tags:
+      - Student Portal and Submissions
+      summary: Start or return my draft
+      operationId: startSubmission
+      description: 'Requires student.submissions.create, an active student, an active enrollment and an
+        open examination (409 EXAM_NOT_OPEN, DEADLINE_PASSED, ALREADY_SUBMITTED). Idempotent: returns the
+        existing draft (200) or creates one (201) bound to the current version and approved marking scheme.'
+      security: *id002
+      parameters:
+      - &id007
+        $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '201':
+          description: Draft
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Submission'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '409':
+          $ref: '#/components/responses/SubmissionConflict409'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '422':
+          $ref: '#/components/responses/ExamValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/my/submissions:
+    parameters:
+    - *id001
+    get:
+      tags:
+      - Student Portal and Submissions
+      summary: My submission history
+      operationId: listMySubmissions
+      description: Own submissions only, newest first.
+      security: *id002
+      parameters:
+      - *id005
+      - *id006
+      responses:
+        '200':
+          description: Submissions
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/SubmissionHistoryItem'
+                    meta:
+                      $ref: '#/components/schemas/PaginatedMeta'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '409':
+          $ref: '#/components/responses/SubmissionConflict409'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/my/submissions/{submissionPublicId}:
+    parameters:
+    - *id001
+    - &id008
+      name: submissionPublicId
+      in: path
+      required: true
+      schema: *id004
+    get:
+      tags:
+      - Student Portal and Submissions
+      summary: My submission
+      operationId: getMySubmission
+      description: Own submission with ordered files, inspection states, derived phase and the server-side
+        window (deadline, grace). Other students' submissions are not found.
+      security: *id002
+      responses:
+        '200':
+          description: Submission
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Submission'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '409':
+          $ref: '#/components/responses/SubmissionConflict409'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+    delete:
+      tags:
+      - Student Portal and Submissions
+      summary: Discard my draft
+      operationId: discardSubmission
+      description: Deletes the draft and its files. Finalized submissions cannot be discarded (409 SUBMISSION_FINALIZED).
+      security: *id002
+      parameters:
+      - *id007
+      responses:
+        '200':
+          description: Discarded
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      type: 'null'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '409':
+          $ref: '#/components/responses/SubmissionConflict409'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '422':
+          $ref: '#/components/responses/ExamValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/my/submissions/{submissionPublicId}/files:
+    parameters:
+    - *id001
+    - *id008
+    post:
+      tags:
+      - Student Portal and Submissions
+      summary: Upload an answer file
+      operationId: uploadAnswerFile
+      description: 'Multipart field file. Cheap checks in the request (422 FILE_*); the file is stored privately
+        as pending and inspected and scanned in the background. Open window only (409 DEADLINE_PASSED);
+        limits: TOO_MANY_FILES, SUBMISSION_TOO_LARGE, 429 FILE_INSPECTION_BUSY, 409 STORAGE_QUOTA_EXCEEDED.
+        Rate limited per user (answer-upload).'
+      security: *id002
+      parameters:
+      - *id007
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+              - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Updated draft
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Submission'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '409':
+          $ref: '#/components/responses/SubmissionConflict409'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '422':
+          $ref: '#/components/responses/ExamValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/my/submissions/{submissionPublicId}/files/order:
+    parameters:
+    - *id001
+    - *id008
+    put:
+      tags:
+      - Student Portal and Submissions
+      summary: Reorder answer files
+      operationId: reorderAnswerFiles
+      description: Every file of the draft exactly once; lock_version must match (409 STALE_SUBMISSION).
+        Open window only.
+      security: *id002
+      parameters:
+      - *id007
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - files
+              - lock_version
+              properties:
+                lock_version:
+                  type: integer
+                  minimum: 1
+                files:
+                  type: array
+                  items: *id004
+                  minItems: 1
+                  maxItems: 50
+      responses:
+        '200':
+          description: Updated draft
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Submission'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '409':
+          $ref: '#/components/responses/SubmissionConflict409'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '422':
+          $ref: '#/components/responses/ExamValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/my/submissions/{submissionPublicId}/files/{filePublicId}:
+    parameters:
+    - *id001
+    - *id008
+    - *id009
+    get:
+      tags:
+      - Student Portal and Submissions
+      summary: Download my answer file
+      operationId: downloadMyAnswerFile
+      description: Own files, usable only (409 FILE_NOT_AVAILABLE). Audited.
+      security: *id002
+      parameters:
+      - *id010
+      responses:
+        '200': *id011
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '409':
+          $ref: '#/components/responses/SubmissionConflict409'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+    delete:
+      tags:
+      - Student Portal and Submissions
+      summary: Remove an answer file from my draft
+      operationId: removeAnswerFile
+      description: Open window only; during the grace period after the close, only a rejected file may be removed. Deletes the stored file.
+      security: *id002
+      parameters:
+      - *id007
+      responses:
+        '200':
+          description: Updated draft
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Submission'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '409':
+          $ref: '#/components/responses/SubmissionConflict409'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '422':
+          $ref: '#/components/responses/ExamValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/my/submissions/{submissionPublicId}/finalize:
+    parameters:
+    - *id001
+    - *id008
+    post:
+      tags:
+      - Student Portal and Submissions
+      summary: Finalize my submission
+      operationId: finalizeSubmission
+      description: 'Requires the reviewed lock_version and confirm=true. All files usable (409 NO_FILES,
+        FILES_PENDING, FILES_REJECTED), page and size totals (422 TOO_MANY_PAGES, SUBMISSION_TOO_LARGE),
+        active enrollment, attempts, and the window: before the effective close, or within the inspection
+        grace when every file was stored before the close (409 DEADLINE_PASSED). Freezes files, pages, manifest
+        and rubric hash; immutable afterwards. Idempotent: a repeated request returns the finalized submission
+        with already_submitted=true.'
+      security: *id002
+      parameters:
+      - *id007
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - lock_version
+              - confirm
+              properties:
+                lock_version:
+                  type: integer
+                  minimum: 1
+                confirm:
+                  type: boolean
+                  enum:
+                  - true
+      responses:
+        '200':
+          description: Finalized submission (already_submitted indicates a repeat)
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Submission'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '409':
+          $ref: '#/components/responses/SubmissionConflict409'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '422':
+          $ref: '#/components/responses/ExamValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/exams/{examPublicId}/submissions:
+    parameters:
+    - *id001
+    - *id003
+    get:
+      tags:
+      - Submission Monitoring
+      summary: Submission roster
+      operationId: listExamSubmissions
+      description: 'Requires submissions.view and examination visibility (owners: all; tutors: assigned
+        classes). Actively enrolled students and students who submitted, with state, latest finalized submission
+        and draft file summary. meta.counts has enrolled, submitted, outstanding and in_progress; meta.exam
+        the schedule.'
+      security: *id002
+      parameters:
+      - *id005
+      - *id006
+      - name: search
+        in: query
+        schema:
+          type: string
+          maxLength: 100
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum:
+          - submitted
+          - outstanding
+          - in_progress
+      responses:
+        '200':
+          description: Roster
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/SubmissionRosterRow'
+                    meta:
+                      $ref: '#/components/schemas/PaginatedMeta'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '409':
+          $ref: '#/components/responses/SubmissionConflict409'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/exams/{examPublicId}/submissions/{submissionPublicId}:
+    parameters:
+    - *id001
+    - *id003
+    - *id008
+    get:
+      tags:
+      - Submission Monitoring
+      summary: Finalized submission (staff)
+      operationId: getExamSubmission
+      description: Finalized submissions only (drafts are not exposed). Includes the student, pages, manifest
+        and rubric hashes.
+      security: *id002
+      responses:
+        '200':
+          description: Submission
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/StaffSubmission'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '409':
+          $ref: '#/components/responses/SubmissionConflict409'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/exams/{examPublicId}/submissions/{submissionPublicId}/files/{filePublicId}:
+    parameters:
+    - *id001
+    - *id003
+    - *id008
+    - *id009
+    get:
+      tags:
+      - Submission Monitoring
+      summary: Download an answer file (staff)
+      operationId: downloadExamSubmissionFile
+      description: Usable files of finalized submissions of visible examinations. Audited. Rate limited
+        (submission-download).
+      security: *id002
+      parameters:
+      - *id010
+      responses:
+        '200': *id011
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '409':
+          $ref: '#/components/responses/SubmissionConflict409'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/exams/{examPublicId}/students/{studentPublicId}/resubmission:
+    parameters:
+    - *id001
+    - *id003
+    - name: studentPublicId
+      in: path
+      required: true
+      schema: *id004
+    post:
+      tags:
+      - Submission Monitoring
+      summary: Allow a resubmission
+      operationId: allowResubmission
+      description: Requires examinations.manage. One more attempt for a student who used all attempts, while
+        the examination is open (409 RESUBMISSION_NOT_NEEDED, DEADLINE_PASSED, ATTEMPTS_EXHAUSTED). Earlier
+        revisions stay immutable. Audited with the optional reason.
+      security: *id002
+      parameters:
+      - *id007
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 500
+      responses:
+        '200':
+          description: Allowed
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      type: object
+                      properties:
+                        student:
+                          type: string
+                        attempts_allowed:
+                          type: integer
+                        attempts_used:
+                          type: integer
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '409':
+          $ref: '#/components/responses/SubmissionConflict409'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '422':
+          $ref: '#/components/responses/ExamValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
 components:
   headers:
     RequestId:
@@ -4730,6 +5455,273 @@ components:
               - 'null'
         lock_version:
           type: integer
+    StudentExamSummary:
+      type: object
+      properties:
+        public_id:
+          $ref: '#/components/schemas/PublicId'
+        title:
+          type: string
+        status:
+          type: string
+        class:
+          type: object
+        maximum_marks:
+          type:
+          - string
+          - 'null'
+        timezone: &id002
+          type: string
+        opens_at: &id001
+          type:
+          - string
+          - 'null'
+          format: date-time
+        closes_at: *id001
+        effective_close_at: *id001
+        finalize_until: *id001
+        opens_at_local: &id003
+          type:
+          - string
+          - 'null'
+        closes_at_local: &id004
+          type:
+          - string
+          - 'null'
+        availability: &id005
+          type: string
+          enum:
+          - upcoming
+          - open
+          - closed
+        server_time: &id006
+          type: string
+          format: date-time
+        my_submission:
+          type:
+          - object
+          - 'null'
+          properties:
+            state:
+              type: string
+            draft:
+              type:
+              - string
+              - 'null'
+            latest:
+              type:
+              - object
+              - 'null'
+    StudentExamDetail:
+      allOf:
+      - $ref: '#/components/schemas/StudentExamSummary'
+      - type: object
+        properties:
+          instructions:
+            type:
+            - string
+            - 'null'
+          questions:
+            type: array
+            items:
+              type: object
+              properties:
+                public_id:
+                  $ref: '#/components/schemas/PublicId'
+                question_code:
+                  type: string
+                question_text:
+                  type:
+                  - string
+                  - 'null'
+                maximum_marks:
+                  type: string
+          question_papers:
+            type: array
+            items:
+              type: object
+          requirements:
+            type: object
+          attempts:
+            type: object
+            properties:
+              allowed:
+                type: integer
+              used:
+                type: integer
+          enrolled:
+            type: boolean
+          can_start:
+            type: boolean
+          submissions:
+            type: array
+            items:
+              type: object
+    AnswerFile:
+      type: object
+      description: Never contains a storage path.
+      properties:
+        public_id:
+          $ref: '#/components/schemas/PublicId'
+        display_order:
+          type: integer
+        original_name:
+          type: string
+        mime:
+          type: string
+        size_bytes:
+          type: integer
+        page_count:
+          type:
+          - integer
+          - 'null'
+        status:
+          type: string
+          enum:
+          - pending
+          - ready
+          - rejected
+        scan_status:
+          type: string
+        rejection_code:
+          type:
+          - string
+          - 'null'
+        usable:
+          type: boolean
+        uploaded_at: *id001
+    Submission:
+      type: object
+      properties:
+        public_id:
+          $ref: '#/components/schemas/PublicId'
+        exam:
+          type: object
+        attempt_no:
+          type: integer
+        status: &id007
+          type: string
+          enum:
+          - draft
+          - submitted
+          - queued
+          - processing
+          - needs_review
+          - completed
+          - failed
+          description: draft and submitted are set by AIT-027; the others are reserved for AI marking.
+        phase:
+          type: string
+          description: 'Drafts: empty, inspecting, has_rejected, ready; finalized: the status.'
+        lock_version:
+          type: integer
+        submitted_at: *id001
+        submitted_in_grace:
+          type: boolean
+        file_count:
+          type: integer
+        page_count:
+          type:
+          - integer
+          - 'null'
+        total_bytes:
+          type: integer
+        manifest_hash:
+          type:
+          - string
+          - 'null'
+        files:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnswerFile'
+        schedule:
+          type: object
+          properties:
+            timezone: *id002
+            opens_at: *id001
+            closes_at: *id001
+            effective_close_at: *id001
+            finalize_until: *id001
+            opens_at_local: *id003
+            closes_at_local: *id004
+            availability: *id005
+            server_time: *id006
+        already_submitted:
+          type: boolean
+    StaffSubmission:
+      allOf:
+      - $ref: '#/components/schemas/Submission'
+      - type: object
+        properties:
+          student:
+            type: object
+            properties:
+              public_id:
+                $ref: '#/components/schemas/PublicId'
+              student_code:
+                type: string
+              display_name:
+                type:
+                - string
+                - 'null'
+          exam_version_no:
+            type:
+            - integer
+            - 'null'
+          marking_scheme:
+            type:
+            - string
+            - 'null'
+          rubric_hash:
+            type:
+            - string
+            - 'null'
+          pages:
+            type: array
+            items:
+              type: object
+              properties:
+                page_number:
+                  type: integer
+                file_public_id:
+                  type:
+                  - string
+                  - 'null'
+                source_page_number:
+                  type: integer
+    SubmissionHistoryItem:
+      type: object
+      properties:
+        public_id:
+          $ref: '#/components/schemas/PublicId'
+        exam:
+          type: object
+        attempt_no:
+          type: integer
+        status: *id007
+        submitted_at: *id001
+        created_at: *id001
+    SubmissionRosterRow:
+      type: object
+      properties:
+        student:
+          type: object
+        enrolled:
+          type: boolean
+        state:
+          type: string
+        attempts_allowed:
+          type: integer
+        attempts_used:
+          type: integer
+        latest:
+          type:
+          - object
+          - 'null'
+        draft_files:
+          type:
+          - object
+          - 'null'
     ExamDetail:
       allOf:
       - $ref: '#/components/schemas/ExamSummary'
@@ -5381,7 +6373,16 @@ components:
         TOO_MANY_FILES, DRAFT_EXISTS, STALE_SCHEME, SCHEME_APPROVED, SCHEME_VERSION_OUTDATED, NO_QUESTIONS,
         NO_MODEL_ANSWER_FILE, FILE_NOT_AVAILABLE, FILES_NOT_VALIDATED, FILES_PENDING, STORAGE_QUOTA_EXCEEDED
         or an AI configuration code (AI_NOT_CONFIGURED, AI_DISABLED, AI_MODEL_NOT_ALLOWED, AI_CREDENTIAL_MISSING,
-        AI_CREDENTIAL_INVALID, AI_BUDGET_NOT_CONFIGURED, AI_PRICING_MISSING).
+        AI_CREDENTIAL_INVALID, AI_BUDGET_NOT_CONFIGURED, AI_PRICING_MISSING) or SUBMISSION_GRACE_ACTIVE (archiving a closed examination during the submission grace period).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    SubmissionConflict409:
+      description: A submission rule refused the request. errors.code is one of EXAM_NOT_OPEN, DEADLINE_PASSED,
+        ALREADY_SUBMITTED, SUBMISSION_FINALIZED, STALE_SUBMISSION, NO_FILES, FILES_PENDING, FILES_REJECTED,
+        TOO_MANY_FILES, STORAGE_QUOTA_EXCEEDED, FILE_NOT_AVAILABLE, EXAM_CHANGED, RESUBMISSION_NOT_NEEDED
+        or ATTEMPTS_EXHAUSTED. 403 NOT_ENROLLED and STUDENT_INACTIVE are returned as forbidden.
       content:
         application/json:
           schema:

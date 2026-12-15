@@ -172,3 +172,15 @@ Weeks 1–2: SRS, AI feasibility, architecture and foundation. Weeks 3–5: auth
 
 ## 15. Approval and change control
 Draft prepared from the previously discussed quotation scope and project plan; exact quotation PDF has not been re-inspected for this draft. Review against signed quotation before approval. Record client approval, date and document version. Changes affecting scope, cost or delivery require written agreement. Maintain requirement IDs in implementation tasks and acceptance tests.
+
+## 16. Implementation status (2026-12-16)
+| Requirement | Status |
+|---|---|
+| STU-002 (student views eligible exams) | Implemented (AIT-026); results history follows result publication |
+| EXM-003 (draft exams invisible to students; closed exams reject new submissions) | Implemented and tested |
+| RUB-003 (bind each submission to a rubric version) | Implemented: submissions reference the approved scheme and copy its content hash |
+| SUB-001 (upload images/PDF, preview, confirm page order) | Implemented (AIT-027) |
+| SUB-002 (private storage, authorized downloads) | Implemented and tested |
+| SUB-003 (queue submissions, show status) | Submission reference and status implemented; queuing for AI marking reserved for AIT-028 (handoff event in place) |
+| SUB-004 (no duplicate processing, resubmission policy) | Implemented: idempotent finalization, one draft per slot, BR-007 default of one submission with tutor-authorized resubmission |
+| BR-007 | Implemented as proposed; confirm with client |
