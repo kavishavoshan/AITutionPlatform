@@ -32,13 +32,13 @@ function useTenantRef() {
     : { slug: "", publicId: "" };
 }
 
-export function useTenantUsers(filters: UserListFilters) {
+export function useTenantUsers(filters: UserListFilters, enabled = true) {
   const tenant = useTenantRef();
 
   return useQuery({
     queryKey: queryKeys.tenantResourceList(tenant.publicId, "users", { ...filters }),
     queryFn: ({ signal }) => listTenantUsers(tenant.slug, filters, USERS_PAGE_SIZE, signal),
-    enabled: tenant.slug !== "",
+    enabled: enabled && tenant.slug !== "",
     placeholderData: keepPreviousData,
     staleTime: 15_000,
   });

@@ -104,7 +104,7 @@ class AuthorizationCatalogTest extends TestCase
 
         $role = Role::where('code', 'student')->firstOrFail();
 
-        $this->assertCount(5, $role->permissions);
+        $this->assertCount(6, $role->permissions);
 
         foreach ($role->permissions as $permission) {
             $this->assertStringStartsWith(

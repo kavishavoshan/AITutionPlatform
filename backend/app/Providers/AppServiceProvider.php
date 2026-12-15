@@ -51,6 +51,27 @@ class AppServiceProvider extends ServiceProvider
             ];
         });
 
+        // Bulk import is administrator-only; limits bound account-existence
+        // checks made through previews (residual enumeration risk).
+        RateLimiter::for('student-import', function (Request $request) {
+            $userKey = $request->user()?->getAuthIdentifier() ?? $request->ip();
+
+            return [
+                Limit::perMinute(10)->by('student-import-user:'.$userKey),
+                Limit::perHour(30)->by('student-import-tenant:'.$request->route('tenantSlug')),
+            ];
+        });
+
+        // Issuing credentials one by one after an import of ~170 students.
+        RateLimiter::for('student-credentials', function (Request $request) {
+            $userKey = $request->user()?->getAuthIdentifier() ?? $request->ip();
+
+            return [
+                Limit::perMinute(30)->by('student-credentials-user:'.$userKey),
+                Limit::perHour(400)->by('student-credentials-tenant:'.$request->route('tenantSlug')),
+            ];
+        });
+
         RateLimiter::for('password-change', function (Request $request) {
             return Limit::perMinute(6)->by(
                 'password-change:'.($request->user()?->getAuthIdentifier() ?? $request->ip())

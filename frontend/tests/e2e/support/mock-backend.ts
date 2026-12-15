@@ -60,11 +60,13 @@ const ROLE_PERMISSIONS: Record<TenantRole, string[]> = {
     "tenant.settings.manage",
     "tenant.users.view",
     "tenant.users.manage",
+    "academics.administer",
     "ai_usage.view",
     "ai_credentials.manage",
   ],
   tutor: TUTOR,
   student: [
+    "student.classes.view",
     "student.examinations.view",
     "student.submissions.create",
     "student.submissions.view",

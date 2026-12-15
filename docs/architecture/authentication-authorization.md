@@ -64,12 +64,20 @@ Authorization is separated into platform and tenant scopes.
 | Role | Scope | Permissions |
 |---|---|---:|
 | platform_admin | Platform | 3 |
-| tenant_owner | Tenant | 22 |
+| tenant_owner | Tenant | 23 |
 | tutor | Tenant | 16 |
-| student | Tenant | 5 |
+| student | Tenant | 6 |
 
-The authorization catalog contains 30 unique permissions
-and 46 role-permission mappings.
+The authorization catalog contains 32 unique permissions
+and 48 role-permission mappings.
+
+AIT-021/022 added `academics.administer` (tenant owners: tenant-wide
+student, subject, class, tutor-assignment and enrollment administration)
+and `student.classes.view` (students: own classes). Tutors keep
+`students.*` and `classes.*`, but `ClassroomAccess` limits them to their
+assigned classes and those classes' actively enrolled students; see
+docs/architecture/student-classroom-management.md. Existing databases must
+re-run `AuthorizationSeeder` to receive the new permissions.
 
 A user may belong to multiple tenants and have different
 roles in each tenant.
@@ -204,8 +212,15 @@ Authenticated API requests use the configured
 authenticated-user rate limit.
 
 Password changes are limited to 6 requests per minute per user.
-Tenant account creation is limited to 10 requests per minute per user
-and 60 per hour per tenant.
+Tenant account creation (users and single student registration) is
+limited to 10 requests per minute per user and 60 per hour per tenant.
+Student CSV preview and import share 10 per minute per user and 30 per
+hour per tenant. Student temporary-password issuance is limited to 30 per
+minute per user and 400 per hour per tenant.
+Every check of a new email address against global accounts (student
+registration, CSV import execution, tutor/owner creation) also consumes an
+address-based budget: 1000 per tenant and 600 per user per day
+(`EmailCheckBudget`, 429 `EMAIL_CHECK_LIMIT`).
 
 Rate-limited requests return HTTP 429.
 

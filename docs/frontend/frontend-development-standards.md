@@ -369,6 +369,18 @@ shared server caches or public static pages.
 Do not cache private tenant data without explicit isolation
 and authorization controls.
 
+### 18b. Academic modules (AIT-021/022)
+
+- Use `useTenantMutation` for every student, subject, class and enrollment
+  mutation; invalidate only the affected tenant resources.
+- Show temporary passwords only through `TemporaryPasswordPanel` in component
+  state, with `gcTime: 0` on the mutation; never in URLs, storage or toasts.
+- Hide administrator controls with `academics.administer`, never by role
+  name; the backend scopes tutors to their assigned classes regardless.
+- Generate CSV files only with `lib/csv.ts` (`toCsv`), which neutralizes
+  spreadsheet formulas.
+- Capture a confirmation dialog's action when it opens.
+
 ## 19. Environment Configuration
 
 Public frontend configuration is validated using Zod.

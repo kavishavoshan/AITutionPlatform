@@ -19,6 +19,8 @@ tags:
   description: Tenant settings, users, tutors and roles (AIT-019, AIT-020)
 - name: Platform Administration
   description: Read-only platform tenant overview
+- name: Students and Classes
+  description: Students, bulk import, subjects, classes, tutor assignment and enrollment (AIT-021, AIT-022)
 paths:
   /health:
     get:
@@ -748,6 +750,1259 @@ paths:
           $ref: '#/components/responses/AuthError404'
         '429':
           $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/students:
+    parameters:
+    - &id002
+      $ref: '#/components/parameters/TenantSlugPath'
+    get:
+      tags:
+      - Students and Classes
+      summary: List students
+      operationId: listStudents
+      description: Requires students.view. Academic administrators (academics.administer) see every student
+        of the tenant with full details. Tutors see only students with an active enrollment in a class assigned
+        to them, with visibility=limited (no email, contact, guardian or account state) and cannot search
+        by email. Out-of-scope class filters return 404.
+      security: &id001
+      - SessionCookie: []
+      parameters:
+      - &id004
+        $ref: '#/components/parameters/PageQuery'
+      - &id005
+        $ref: '#/components/parameters/PerPageQuery'
+      - &id006
+        name: search
+        in: query
+        schema:
+          type: string
+          maxLength: 100
+      - name: status
+        in: query
+        schema: &id007
+          type: string
+          enum:
+          - active
+          - inactive
+      - name: class
+        in: query
+        schema:
+          $ref: '#/components/schemas/PublicId'
+        description: Only students actively enrolled in this visible class.
+      - name: not_in_class
+        in: query
+        schema:
+          $ref: '#/components/schemas/PublicId'
+        description: 'Administrators only: students not actively enrolled in this class (enrollment picker).'
+      responses:
+        '200':
+          description: Paginated students
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/Student'
+                    meta:
+                      $ref: '#/components/schemas/PaginatedMeta'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '422':
+          $ref: '#/components/responses/AcademicValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+    post:
+      tags:
+      - Students and Classes
+      summary: Register a student
+      operationId: registerStudent
+      description: 'Requires students.manage and academics.administer (re-checked under the tenant lock).
+        Creates, in one transaction, a new global account (must_change_password), an active membership,
+        the student role, the student record (code generated as STU-000001 when omitted; unique per tenant)
+        and the profile. Existing accounts are never claimed: 409 MEMBER_EXISTS for a member of this tenant,
+        otherwise the generic 409 ACCOUNT_UNAVAILABLE, which does not say where the address is used. Rate
+        limited (tenant-user-create); each attempt also consumes one address from the tenant and actor
+        account-check budget (429 EMAIL_CHECK_LIMIT).'
+      security: *id001
+      parameters:
+      - &id003
+        $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterStudentRequest'
+      responses:
+        '201':
+          description: 'Student registered. The temporary password is returned once (Cache-Control: no-store).'
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/StudentCredentials'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '409':
+          $ref: '#/components/responses/AcademicConflict409'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '422':
+          $ref: '#/components/responses/AcademicValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/students/import/template:
+    parameters:
+    - *id002
+    get:
+      tags:
+      - Students and Classes
+      summary: Download the student import template
+      operationId: downloadStudentImportTemplate
+      description: Requires students.manage and academics.administer. CSV header row only (no sample data).
+      security: *id001
+      responses:
+        '200':
+          description: CSV template
+          content:
+            text/csv:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+  /tenants/{tenantSlug}/students/import/preview:
+    parameters:
+    - *id002
+    post:
+      tags:
+      - Students and Classes
+      summary: Validate a student CSV without importing
+      operationId: previewStudentImport
+      description: Requires students.manage and academics.administer. Parses and validates a UTF-8 CSV (max
+        512 KB, 500 rows; required columns name and email) with the same rules as single registration, duplicate
+        emails/codes inside the file, members of this tenant and existing codes. Accounts outside the tenant
+        are never checked or revealed and no account-check budget is consumed. Writes nothing except an audit
+        record with counts. Rate limited (student-import). Row numbers follow spreadsheet numbering (header
+        = row 1).
+      security: *id001
+      parameters:
+      - *id003
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/StudentImportUpload'
+      responses:
+        '200':
+          description: Preview
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/StudentImportPreview'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '422':
+          $ref: '#/components/responses/AcademicValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/students/import:
+    parameters:
+    - *id002
+    post:
+      tags:
+      - Students and Classes
+      summary: Import students from CSV
+      operationId: executeStudentImport
+      description: 'Requires students.manage and academics.administer. Validates the file again inside the
+        transaction (the preview is never trusted). All-or-nothing: if any row is invalid nothing is created
+        (422 IMPORT_INVALID with errors.fields rows.<row>.<field>). Imported accounts receive an unusable
+        password; credentials are issued per student with POST .../temporary-password. Only execution checks
+        global accounts, reporting any address used outside the tenant with the generic row code ACCOUNT_UNAVAILABLE,
+        and it consumes one account check per distinct address from the tenant (1000/day, shared by all owners)
+        and actor (600/day) budgets (429 EMAIL_CHECK_LIMIT). A repeated Idempotency-Key with the same file
+        returns 200 with the original result (data.replayed true, nothing created, no budget used); with a
+        different file 409 IDEMPOTENCY_KEY_REUSED. Rate limited (student-import).'
+      security: *id001
+      parameters:
+      - *id003
+      - name: Idempotency-Key
+        in: header
+        required: true
+        description: Client-generated key, 16-64 characters [A-Za-z0-9-], one per confirmed file.
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9-]{16,64}$
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/StudentImportUpload'
+      responses:
+        '200':
+          description: 'Replayed - the import with this key and file was already completed; original result'
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/StudentImportResult'
+        '201':
+          description: Import completed
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/StudentImportResult'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '409':
+          $ref: '#/components/responses/AcademicConflict409'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '422':
+          $ref: '#/components/responses/AcademicValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/students/{studentPublicId}:
+    parameters:
+    - *id002
+    - $ref: '#/components/parameters/StudentPublicIdPath'
+    get:
+      tags:
+      - Students and Classes
+      summary: Get a student
+      operationId: getStudent
+      description: Requires students.view and classroom scope (see listStudents). Out-of-scope students
+        are 404.
+      security: *id001
+      responses:
+        '200':
+          description: Student
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Student'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '422':
+          $ref: '#/components/responses/AcademicValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+    patch:
+      tags:
+      - Students and Classes
+      summary: Update a student profile
+      operationId: updateStudent
+      description: Requires students.manage and academics.administer. Updates tenant-scoped fields only;
+        the global account email cannot be changed here (email is prohibited). Personal fields are audited
+        by name only.
+      security: *id001
+      parameters:
+      - *id003
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateStudentRequest'
+      responses:
+        '200':
+          description: Student updated
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Student'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '409':
+          $ref: '#/components/responses/AcademicConflict409'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '422':
+          $ref: '#/components/responses/AcademicValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/students/{studentPublicId}/deactivate:
+    parameters:
+    - *id002
+    - $ref: '#/components/parameters/StudentPublicIdPath'
+    post:
+      tags:
+      - Students and Classes
+      summary: Deactivate a student
+      operationId: deactivateStudent
+      description: Requires students.manage and academics.administer. Sets the student inactive and disables
+        the membership together; if the account belongs only to this tenant it is disabled and its sessions
+        end. Enrollments and academic history are kept.
+      security: *id001
+      parameters:
+      - *id003
+      requestBody:
+        required: true
+        content: &id008
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 500
+      responses:
+        '200':
+          description: Student deactivated
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Student'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '422':
+          $ref: '#/components/responses/AcademicValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/students/{studentPublicId}/activate:
+    parameters:
+    - *id002
+    - $ref: '#/components/parameters/StudentPublicIdPath'
+    post:
+      tags:
+      - Students and Classes
+      summary: Activate a student
+      operationId: activateStudent
+      description: Requires students.manage and academics.administer. Restores student, membership and (exclusive)
+        account status together.
+      security: *id001
+      parameters:
+      - *id003
+      responses:
+        '200':
+          description: Student activated
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Student'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '422':
+          $ref: '#/components/responses/AcademicValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/students/{studentPublicId}/temporary-password:
+    parameters:
+    - *id002
+    - $ref: '#/components/parameters/StudentPublicIdPath'
+    post:
+      tags:
+      - Students and Classes
+      summary: Issue a temporary password
+      operationId: issueStudentTemporaryPassword
+      description: Requires students.manage and academics.administer. Replaces the password with a new one-time
+        temporary password and sets must_change_password. Refused for inactive students (409 STUDENT_INACTIVE)
+        and for accounts that also belong to another tenant or hold a platform role (409 ACCOUNT_NOT_EXCLUSIVE).
+        Rate limited (student-credentials).
+      security: *id001
+      parameters:
+      - *id003
+      responses:
+        '200':
+          description: 'Temporary password issued. The temporary password is returned once (Cache-Control:
+            no-store).'
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/StudentCredentials'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '409':
+          $ref: '#/components/responses/AcademicConflict409'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '422':
+          $ref: '#/components/responses/AcademicValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/students/{studentPublicId}/classes:
+    parameters:
+    - *id002
+    - $ref: '#/components/parameters/StudentPublicIdPath'
+    get:
+      tags:
+      - Students and Classes
+      summary: List a student's enrollments
+      operationId: listStudentClasses
+      description: Requires students.view and classroom scope. Tutors see only enrollments in their assigned
+        classes. Active periods first, then history.
+      security: *id001
+      responses:
+        '200':
+          description: Enrollments
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/Enrollment'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '422':
+          $ref: '#/components/responses/AcademicValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/subjects:
+    parameters:
+    - *id002
+    get:
+      tags:
+      - Students and Classes
+      summary: List subjects
+      operationId: listSubjects
+      description: Requires classes.view (read-only catalog for tutors).
+      security: *id001
+      parameters:
+      - *id004
+      - *id005
+      - *id006
+      - name: status
+        in: query
+        schema: *id007
+      responses:
+        '200':
+          description: Paginated subjects
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/Subject'
+                    meta:
+                      $ref: '#/components/schemas/PaginatedMeta'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '422':
+          $ref: '#/components/responses/AcademicValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+    post:
+      tags:
+      - Students and Classes
+      summary: Create a subject
+      operationId: createSubject
+      description: Requires classes.manage and academics.administer. Codes are upper-cased and unique per
+        tenant (409 SUBJECT_CODE_TAKEN). There is no delete operation.
+      security: *id001
+      parameters:
+      - *id003
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubjectRequest'
+      responses:
+        '201':
+          description: Subject created
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Subject'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '409':
+          $ref: '#/components/responses/AcademicConflict409'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '422':
+          $ref: '#/components/responses/AcademicValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/subjects/{subjectPublicId}:
+    parameters:
+    - *id002
+    - $ref: '#/components/parameters/SubjectPublicIdPath'
+    get:
+      tags:
+      - Students and Classes
+      summary: Get a subject
+      operationId: getSubject
+      description: Requires classes.view.
+      security: *id001
+      responses:
+        '200':
+          description: Subject
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Subject'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '422':
+          $ref: '#/components/responses/AcademicValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+    patch:
+      tags:
+      - Students and Classes
+      summary: Update a subject
+      operationId: updateSubject
+      description: Requires classes.manage and academics.administer.
+      security: *id001
+      parameters:
+      - *id003
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubjectRequest'
+      responses:
+        '200':
+          description: Subject updated
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Subject'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '409':
+          $ref: '#/components/responses/AcademicConflict409'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '422':
+          $ref: '#/components/responses/AcademicValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/subjects/{subjectPublicId}/activate:
+    parameters:
+    - *id002
+    - $ref: '#/components/parameters/SubjectPublicIdPath'
+    post:
+      tags:
+      - Students and Classes
+      summary: Activate a subject
+      operationId: activateSubject
+      description: Requires classes.manage and academics.administer.
+      security: *id001
+      parameters:
+      - *id003
+      responses:
+        '200':
+          description: Subject activated
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Subject'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '422':
+          $ref: '#/components/responses/AcademicValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/subjects/{subjectPublicId}/deactivate:
+    parameters:
+    - *id002
+    - $ref: '#/components/parameters/SubjectPublicIdPath'
+    post:
+      tags:
+      - Students and Classes
+      summary: Deactivate a subject
+      operationId: deactivateSubject
+      description: Requires classes.manage and academics.administer. Inactive subjects cannot receive new
+        classes; existing classes are kept.
+      security: *id001
+      parameters:
+      - *id003
+      responses:
+        '200':
+          description: Subject deactivated
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Subject'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '422':
+          $ref: '#/components/responses/AcademicValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/classes:
+    parameters:
+    - *id002
+    get:
+      tags:
+      - Students and Classes
+      summary: List classes
+      operationId: listClasses
+      description: Requires classes.view. Administrators see every class; tutors only classes assigned to
+        them (tutor.eligible is omitted for tutors).
+      security: *id001
+      parameters:
+      - *id004
+      - *id005
+      - *id006
+      - name: status
+        in: query
+        schema: *id007
+      - name: subject
+        in: query
+        schema:
+          $ref: '#/components/schemas/PublicId'
+      - name: academic_year
+        in: query
+        schema:
+          type: integer
+          minimum: 2000
+          maximum: 2100
+      - name: tutor
+        in: query
+        schema:
+          $ref: '#/components/schemas/PublicId'
+      responses:
+        '200':
+          description: Paginated classes
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/Classroom'
+                    meta:
+                      $ref: '#/components/schemas/PaginatedMeta'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '422':
+          $ref: '#/components/responses/AcademicValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+    post:
+      tags:
+      - Students and Classes
+      summary: Create a class
+      operationId: createClass
+      description: Requires classes.manage and academics.administer. The subject must be active (422 SUBJECT_INACTIVE).
+        An optional tutor must be an active tutor membership of this tenant (422 TUTOR_NOT_ELIGIBLE). Codes
+        are unique per tenant (409 CLASS_CODE_TAKEN).
+      security: *id001
+      parameters:
+      - *id003
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClassRequest'
+      responses:
+        '201':
+          description: Class created
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Classroom'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '409':
+          $ref: '#/components/responses/AcademicConflict409'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '422':
+          $ref: '#/components/responses/AcademicValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/classes/{classPublicId}:
+    parameters:
+    - *id002
+    - $ref: '#/components/parameters/ClassPublicIdPath'
+    get:
+      tags:
+      - Students and Classes
+      summary: Get a class
+      operationId: getClass
+      description: Requires classes.view and classroom scope; classes not assigned to a tutor are 404 for
+        that tutor.
+      security: *id001
+      responses:
+        '200':
+          description: Class
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Classroom'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '422':
+          $ref: '#/components/responses/AcademicValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+    patch:
+      tags:
+      - Students and Classes
+      summary: Update a class
+      operationId: updateClass
+      description: Requires classes.manage and academics.administer. The tutor is changed with PUT .../tutor
+        (tutor_membership_id is prohibited here).
+      security: *id001
+      parameters:
+      - *id003
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClassRequest'
+      responses:
+        '200':
+          description: Class updated
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Classroom'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '409':
+          $ref: '#/components/responses/AcademicConflict409'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '422':
+          $ref: '#/components/responses/AcademicValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/classes/{classPublicId}/activate:
+    parameters:
+    - *id002
+    - $ref: '#/components/parameters/ClassPublicIdPath'
+    post:
+      tags:
+      - Students and Classes
+      summary: Activate a class
+      operationId: activateClass
+      description: Requires classes.manage and academics.administer. The subject must be active.
+      security: *id001
+      parameters:
+      - *id003
+      responses:
+        '200':
+          description: Class activated
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Classroom'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '409':
+          $ref: '#/components/responses/AcademicConflict409'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '422':
+          $ref: '#/components/responses/AcademicValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/classes/{classPublicId}/deactivate:
+    parameters:
+    - *id002
+    - $ref: '#/components/parameters/ClassPublicIdPath'
+    post:
+      tags:
+      - Students and Classes
+      summary: Deactivate a class
+      operationId: deactivateClass
+      description: Requires classes.manage and academics.administer. Blocks new enrollments; keeps enrollments
+        and history.
+      security: *id001
+      parameters:
+      - *id003
+      responses:
+        '200':
+          description: Class deactivated
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Classroom'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '422':
+          $ref: '#/components/responses/AcademicValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/classes/{classPublicId}/tutor:
+    parameters:
+    - *id002
+    - $ref: '#/components/parameters/ClassPublicIdPath'
+    put:
+      tags:
+      - Students and Classes
+      summary: Assign the class tutor
+      operationId: assignClassTutor
+      description: Requires classes.manage and academics.administer. One tutor per class. The membership
+        must be active, belong to this tenant, hold the tutor role and not be a student membership (422
+        TUTOR_NOT_ELIGIBLE). Audited with previous and new tutor.
+      security: *id001
+      parameters:
+      - *id003
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - tutor_membership_id
+              properties:
+                tutor_membership_id:
+                  $ref: '#/components/schemas/PublicId'
+      responses:
+        '200':
+          description: Tutor assigned
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Classroom'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '422':
+          $ref: '#/components/responses/AcademicValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+    delete:
+      tags:
+      - Students and Classes
+      summary: Remove the class tutor
+      operationId: removeClassTutor
+      description: Requires classes.manage and academics.administer. Ends the tutor's access to the class;
+        no records are deleted.
+      security: *id001
+      parameters:
+      - *id003
+      responses:
+        '200':
+          description: Tutor removed
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Classroom'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '422':
+          $ref: '#/components/responses/AcademicValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/classes/{classPublicId}/students:
+    parameters:
+    - *id002
+    - $ref: '#/components/parameters/ClassPublicIdPath'
+    get:
+      tags:
+      - Students and Classes
+      summary: Get the class roster
+      operationId: getClassRoster
+      description: Requires classes.view and classroom scope. Returns enrollment periods (active first)
+        with student code, name and status only.
+      security: *id001
+      parameters:
+      - *id004
+      - *id005
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum:
+          - active
+          - ended
+      responses:
+        '200':
+          description: Paginated roster
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/RosterEntry'
+                    meta:
+                      $ref: '#/components/schemas/PaginatedMeta'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '422':
+          $ref: '#/components/responses/AcademicValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+    post:
+      tags:
+      - Students and Classes
+      summary: Enroll students
+      operationId: enrollStudents
+      description: Requires classes.manage and academics.administer. Enrolls up to 500 students. The class
+        must be active (409 CLASS_INACTIVE). Students that are missing, inactive or from another tenant
+        make the whole request fail (422 STUDENTS_NOT_ELIGIBLE, errors.fields student_ids.<index>). Students
+        already actively enrolled are skipped and counted. At most one active enrollment per class and student
+        is enforced by a unique index (409 ENROLLMENT_CONFLICT on a concurrent duplicate).
+      security: *id001
+      parameters:
+      - *id003
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - student_ids
+              properties:
+                student_ids:
+                  type: array
+                  minItems: 1
+                  maxItems: 500
+                  items:
+                    $ref: '#/components/schemas/PublicId'
+      responses:
+        '200':
+          description: Enrollment result
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/EnrollResult'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '409':
+          $ref: '#/components/responses/AcademicConflict409'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '422':
+          $ref: '#/components/responses/AcademicValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/classes/{classPublicId}/students/{studentPublicId}/end:
+    parameters:
+    - *id002
+    - $ref: '#/components/parameters/ClassPublicIdPath'
+    - $ref: '#/components/parameters/StudentPublicIdPath'
+    post:
+      tags:
+      - Students and Classes
+      summary: End an enrollment
+      operationId: endEnrollment
+      description: Requires classes.manage and academics.administer. Marks the active period ended (409
+        NOT_ENROLLED when none). The row is kept; re-enrolling creates a new period.
+      security: *id001
+      parameters:
+      - *id003
+      requestBody:
+        required: true
+        content: *id008
+      responses:
+        '200':
+          description: Enrollment ended
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Classroom'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '409':
+          $ref: '#/components/responses/AcademicConflict409'
+        '419':
+          $ref: '#/components/responses/AuthError419'
+        '422':
+          $ref: '#/components/responses/AcademicValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
+  /tenants/{tenantSlug}/my/classes:
+    parameters:
+    - *id002
+    get:
+      tags:
+      - Students and Classes
+      summary: List my classes (student)
+      operationId: listMyClasses
+      description: Requires student.classes.view. Returns the signed-in student's own enrollments (active
+        and historical) with class details and the tutor's name only; no classmates or tutor identifiers.
+      security: *id001
+      responses:
+        '200':
+          description: Own classes
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/SuccessResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/MyClasses'
+        '401':
+          $ref: '#/components/responses/AuthError401'
+        '403':
+          $ref: '#/components/responses/TenantForbidden403'
+        '404':
+          $ref: '#/components/responses/AuthError404'
+        '422':
+          $ref: '#/components/responses/AcademicValidation422'
+        '429':
+          $ref: '#/components/responses/AuthError429'
 components:
   headers:
     RequestId:
@@ -1464,6 +2719,555 @@ components:
                 type: integer
               student:
                 type: integer
+    Student:
+      type: object
+      description: visibility=limited (tutors) nulls email, contact_phone, guardian_contact, membership and
+        account fields.
+      required:
+      - public_id
+      - student_code
+      - name
+      - status
+      - visibility
+      - active_class_count
+      properties:
+        public_id:
+          $ref: '#/components/schemas/PublicId'
+        student_code:
+          type: string
+          maxLength: 50
+        name:
+          type: string
+        status: &id001
+          type: string
+          enum:
+          - active
+          - inactive
+        academic_level:
+          type:
+          - string
+          - 'null'
+        admitted_on:
+          type:
+          - string
+          - 'null'
+          format: date
+        active_class_count:
+          type: integer
+          minimum: 0
+        visibility:
+          type: string
+          enum:
+          - full
+          - limited
+        email:
+          type:
+          - string
+          - 'null'
+        contact_phone:
+          type:
+          - string
+          - 'null'
+        guardian_contact:
+          type:
+          - string
+          - 'null'
+        membership_public_id:
+          type:
+          - string
+          - 'null'
+        membership_status:
+          type:
+          - string
+          - 'null'
+          enum:
+          - active
+          - disabled
+          - null
+        account_status:
+          type:
+          - string
+          - 'null'
+          enum:
+          - active
+          - disabled
+          - null
+        credentials_issued:
+          type:
+          - boolean
+          - 'null'
+        password_change_pending:
+          type:
+          - boolean
+          - 'null'
+        registered_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        deactivated_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    StudentCredentials:
+      type: object
+      required:
+      - student
+      - temporary_password
+      properties:
+        student:
+          $ref: '#/components/schemas/Student'
+        temporary_password:
+          type: string
+          description: One-time value; never stored in plain text or logged.
+    RegisterStudentRequest:
+      type: object
+      required:
+      - name
+      - email
+      description: password, status, tenant_id and membership_id are prohibited.
+      properties:
+        name:
+          type: string
+          maxLength: 150
+        email:
+          type: string
+          format: email
+          maxLength: 254
+          description: Sign-in identifier; lower-cased.
+        student_code:
+          type:
+          - string
+          - 'null'
+          maxLength: 50
+          pattern: ^[A-Za-z0-9][A-Za-z0-9\-_/.]*$
+          description: Optional; upper-cased. Generated when omitted.
+        contact_phone:
+          type:
+          - string
+          - 'null'
+          maxLength: 30
+        guardian_contact:
+          type:
+          - string
+          - 'null'
+          maxLength: 100
+        academic_level:
+          type:
+          - string
+          - 'null'
+          maxLength: 50
+        admitted_on:
+          type:
+          - string
+          - 'null'
+          format: date
+          description: Defaults to today in the tenant timezone.
+    UpdateStudentRequest:
+      type: object
+      description: At least one field. email, name, status, password and tenant_id are prohibited.
+      properties:
+        display_name:
+          type: string
+          maxLength: 150
+        student_code:
+          type:
+          - string
+          - 'null'
+          maxLength: 50
+        contact_phone:
+          type:
+          - string
+          - 'null'
+          maxLength: 30
+        guardian_contact:
+          type:
+          - string
+          - 'null'
+          maxLength: 100
+        academic_level:
+          type:
+          - string
+          - 'null'
+          maxLength: 50
+        admitted_on:
+          type:
+          - string
+          - 'null'
+          format: date
+    StudentImportUpload:
+      type: object
+      required:
+      - file
+      properties:
+        file:
+          type: string
+          format: binary
+          description: 'UTF-8 CSV (.csv), at most 512 KB and 500 data rows. Columns: student_code, name, email,
+            contact_phone, guardian_contact, academic_level, admitted_on.'
+    StudentImportRowError:
+      type: object
+      required:
+      - field
+      - code
+      - message
+      properties:
+        field:
+          type: string
+        code:
+          type: string
+          description: INVALID, EXTRA_COLUMNS, DUPLICATE_EMAIL_IN_FILE, DUPLICATE_CODE_IN_FILE, MEMBER_EXISTS,
+            STUDENT_CODE_TAKEN or, during execution only, ACCOUNT_UNAVAILABLE.
+        message:
+          type: string
+    StudentImportPreview:
+      type: object
+      required:
+      - summary
+      - rows
+      properties:
+        summary:
+          type: object
+          required:
+          - total
+          - valid
+          - invalid
+          properties:
+            total:
+              type: integer
+              minimum: 0
+            valid:
+              type: integer
+              minimum: 0
+            invalid:
+              type: integer
+              minimum: 0
+        rows:
+          type: array
+          items:
+            type: object
+            required:
+            - row
+            - status
+            - errors
+            properties:
+              row:
+                type: integer
+                minimum: 2
+              status:
+                type: string
+                enum:
+                - valid
+                - invalid
+              name:
+                type:
+                - string
+                - 'null'
+              email:
+                type:
+                - string
+                - 'null'
+              student_code:
+                type:
+                - string
+                - 'null'
+              errors:
+                type: array
+                items:
+                  $ref: '#/components/schemas/StudentImportRowError'
+    StudentImportResult:
+      type: object
+      required:
+      - import
+      - students
+      description: Contains no credentials.
+      properties:
+        replayed:
+          type: boolean
+          description: True when an earlier submission with the same key and file is returned.
+        import:
+          type: object
+          required:
+          - public_id
+          - total_rows
+          - created_count
+          - failed_count
+          - completed_at
+          properties:
+            public_id:
+              $ref: '#/components/schemas/PublicId'
+            total_rows:
+              type: integer
+            created_count:
+              type: integer
+            failed_count:
+              type: integer
+              description: 'Always 0: imports are all-or-nothing.'
+            completed_at: &id002
+              type: string
+              format: date-time
+        students:
+          type: array
+          items:
+            type: object
+            required:
+            - row
+            - public_id
+            - student_code
+            - name
+            properties:
+              row:
+                type: integer
+              public_id:
+                $ref: '#/components/schemas/PublicId'
+              student_code:
+                type: string
+              name:
+                type: string
+    SubjectSummary:
+      type: object
+      required:
+      - public_id
+      - code
+      - name
+      - status
+      properties:
+        public_id:
+          $ref: '#/components/schemas/PublicId'
+        code:
+          type: string
+          maxLength: 30
+        name:
+          type: string
+        status: *id001
+    Subject:
+      allOf:
+      - $ref: '#/components/schemas/SubjectSummary'
+      - type: object
+        properties:
+          description:
+            type:
+            - string
+            - 'null'
+          class_count:
+            type: integer
+            minimum: 0
+          created_at:
+            type:
+            - string
+            - 'null'
+            format: date-time
+          updated_at:
+            type:
+            - string
+            - 'null'
+            format: date-time
+    SubjectRequest:
+      type: object
+      description: POST requires code and name; PATCH accepts any subset. status and tenant_id are prohibited.
+      properties:
+        code:
+          type: string
+          maxLength: 30
+        name:
+          type: string
+          maxLength: 150
+        description:
+          type:
+          - string
+          - 'null'
+          maxLength: 2000
+    ClassTutor:
+      type: object
+      required:
+      - name
+      properties:
+        membership_public_id:
+          type:
+          - string
+          - 'null'
+          description: Null in student-facing responses.
+        name:
+          type: string
+        eligible:
+          type: boolean
+          description: 'Administrators only: false when the assigned member is no longer an active tutor.'
+    ClassSummary:
+      type: object
+      required:
+      - public_id
+      - code
+      - name
+      - academic_year
+      - status
+      - subject
+      - tutor
+      properties:
+        public_id:
+          $ref: '#/components/schemas/PublicId'
+        code:
+          type: string
+          maxLength: 30
+        name:
+          type: string
+        academic_year:
+          type: integer
+          minimum: 2000
+          maximum: 2100
+        grade_level:
+          type:
+          - string
+          - 'null'
+        status: *id001
+        subject:
+          $ref: '#/components/schemas/SubjectSummary'
+        tutor:
+          oneOf:
+          - $ref: '#/components/schemas/ClassTutor'
+          - type: 'null'
+    Classroom:
+      allOf:
+      - $ref: '#/components/schemas/ClassSummary'
+      - type: object
+        properties:
+          description:
+            type:
+            - string
+            - 'null'
+          active_student_count:
+            type: integer
+            minimum: 0
+          created_at:
+            type:
+            - string
+            - 'null'
+            format: date-time
+          updated_at:
+            type:
+            - string
+            - 'null'
+            format: date-time
+    ClassRequest:
+      type: object
+      description: POST requires subject_id, code, name and academic_year and accepts tutor_membership_id;
+        PATCH accepts any subset except tutor_membership_id. status and tenant_id are prohibited.
+      properties:
+        subject_id:
+          $ref: '#/components/schemas/PublicId'
+        code:
+          type: string
+          maxLength: 30
+        name:
+          type: string
+          maxLength: 150
+        academic_year:
+          type: integer
+          minimum: 2000
+          maximum: 2100
+        grade_level:
+          type:
+          - string
+          - 'null'
+          maxLength: 50
+        description:
+          type:
+          - string
+          - 'null'
+          maxLength: 2000
+        tutor_membership_id:
+          type:
+          - string
+          - 'null'
+    Enrollment:
+      type: object
+      required:
+      - class
+      - status
+      - enrolled_at
+      properties:
+        class:
+          $ref: '#/components/schemas/ClassSummary'
+        status:
+          type: string
+          enum:
+          - active
+          - ended
+        enrolled_at: *id002
+        ended_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    RosterEntry:
+      type: object
+      required:
+      - student
+      - status
+      properties:
+        student:
+          type: object
+          required:
+          - public_id
+          - student_code
+          - name
+          - status
+          properties:
+            public_id:
+              $ref: '#/components/schemas/PublicId'
+            student_code:
+              type: string
+            name:
+              type: string
+            status: *id001
+        status:
+          type: string
+          enum:
+          - active
+          - ended
+        enrolled_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        ended_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    EnrollResult:
+      type: object
+      required:
+      - enrolled_count
+      - already_enrolled_count
+      - class
+      properties:
+        enrolled_count:
+          type: integer
+        already_enrolled_count:
+          type: integer
+        class:
+          $ref: '#/components/schemas/Classroom'
+    MyClasses:
+      type: object
+      required:
+      - student
+      - enrollments
+      properties:
+        student:
+          type: object
+          properties:
+            student_code:
+              type: string
+            name:
+              type:
+              - string
+              - 'null'
+            status: *id001
+        enrollments:
+          type: array
+          items:
+            $ref: '#/components/schemas/Enrollment'
   responses:
     InternalError:
       description: Unexpected internal error
@@ -1618,6 +3422,24 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
+    AcademicConflict409:
+      description: An academic rule refused the operation. errors.code is one of ACCOUNT_UNAVAILABLE, MEMBER_EXISTS,
+        STUDENT_CODE_TAKEN, REGISTRATION_CONFLICT, STUDENT_INACTIVE, ACCOUNT_NOT_EXCLUSIVE, SUBJECT_CODE_TAKEN,
+        CLASS_CODE_TAKEN, SUBJECT_INACTIVE, CLASS_INACTIVE, ENROLLMENT_CONFLICT, NOT_ENROLLED, IDEMPOTENCY_KEY_REUSED
+        or IMPORT_CONFLICT. A 429 with errors.code EMAIL_CHECK_LIMIT means the daily account-check budget
+        is used up.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    AcademicValidation422:
+      description: 'Validation failed (VALIDATION_ERROR with errors.fields) or a domain rule: SUBJECT_INACTIVE,
+        TUTOR_NOT_ELIGIBLE, STUDENTS_NOT_ELIGIBLE, IMPORT_INVALID, IMPORT_HEADERS_INVALID, IMPORT_EMPTY, IMPORT_TOO_MANY_ROWS,
+        IMPORT_FILE_TOO_LARGE, IMPORT_FILE_ENCODING or IDEMPOTENCY_KEY_REQUIRED.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
   securitySchemes:
     SessionCookie:
       type: apiKey
@@ -1661,3 +3483,24 @@ components:
         minimum: 1
         maximum: 100
         default: 20
+    StudentPublicIdPath:
+      name: studentPublicId
+      in: path
+      required: true
+      description: Student public identifier within the resolved tenant.
+      schema:
+        $ref: '#/components/schemas/PublicId'
+    SubjectPublicIdPath:
+      name: subjectPublicId
+      in: path
+      required: true
+      description: Subject public identifier within the resolved tenant.
+      schema:
+        $ref: '#/components/schemas/PublicId'
+    ClassPublicIdPath:
+      name: classPublicId
+      in: path
+      required: true
+      description: Class public identifier within the resolved tenant.
+      schema:
+        $ref: '#/components/schemas/PublicId'

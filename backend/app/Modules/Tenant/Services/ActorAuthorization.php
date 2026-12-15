@@ -3,6 +3,7 @@
 namespace App\Modules\Tenant\Services;
 
 use App\Exceptions\ApiException;
+use App\Models\Tenant;
 use App\Models\TenantMembership;
 use App\Modules\Auth\Services\PermissionService;
 
@@ -22,7 +23,7 @@ final class ActorAuthorization
         private readonly PermissionService $permissions,
     ) {}
 
-    public function assertStillAllowed(string $permission): void
+    public function assertStillAllowed(string ...$permissions): void
     {
         $actor = TenantMembership::query()
             ->with('user')
@@ -36,9 +37,30 @@ final class ActorAuthorization
             || ! $actor->isActive()
             || ! $actor->user->isActive()
             || $actor->user->must_change_password
-            || ! $this->permissions->hasTenantPermission($actor->user, $permission)
         ) {
             throw new ApiException('Access denied.', 'FORBIDDEN', 403);
         }
+
+        foreach ($permissions as $permission) {
+            if (! $this->permissions->hasTenantPermission($actor->user, $permission)) {
+                throw new ApiException('Access denied.', 'FORBIDDEN', 403);
+            }
+        }
+    }
+
+    /**
+     * Takes the tenant row lock, then re-verifies the actor. Call first inside
+     * the transaction of every tenant administration mutation.
+     */
+    public function lockTenantAndAssert(string ...$permissions): Tenant
+    {
+        $tenant = Tenant::query()
+            ->whereKey($this->context->tenantId())
+            ->lockForUpdate()
+            ->firstOrFail();
+
+        $this->assertStillAllowed(...$permissions);
+
+        return $tenant;
     }
 }

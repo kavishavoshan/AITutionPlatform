@@ -355,6 +355,17 @@ Backend tests cover:
 - stale-actor checks for settings and profiles;
 - case-insensitive email uniqueness.
 
+## 9a. Student memberships (AIT-021 update)
+
+Student accounts are created and managed by the student module
+(docs/architecture/student-classroom-management.md). Since AIT-021 the users
+API also refuses disabling or enabling a student membership (409
+`STUDENT_MEMBERSHIP`), in addition to role changes, so student status and
+membership status always change together. Tutor and owner account creation also
+consumes the tenant's address-based account-check budget (AIT-021,
+`EmailCheckBudget`), so it cannot be used to bypass the student import limits. The user detail page shows a
+notice linking to the Students page instead of staff actions.
+
 ## 10. Known limitations and deferred work
 
 | Item | Status |

@@ -3,11 +3,10 @@
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Check, Copy, KeyRound, LoaderCircle, UserPlus } from "lucide-react";
+import { LoaderCircle, UserPlus } from "lucide-react";
 
 import { FormField } from "@/components/forms/form-field";
 import { NativeSelect } from "@/components/forms/native-select";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -20,6 +19,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { MutationError } from "@/features/tenant-admin/components/mutation-feedback";
+import { TemporaryPasswordPanel } from "@/features/tenant-admin/components/temporary-password-panel";
 import { useFieldError } from "@/features/tenant-admin/components/use-field-error";
 import { useCreateTenantUser } from "@/hooks/tenant-admin/use-tenant-users";
 import { createUserFormSchema } from "@/lib/tenant-admin/schemas";
@@ -37,53 +37,6 @@ const EMPTY: CreateUserFormValues = {
   contact_phone: "",
   bio: "",
 };
-
-function TemporaryPasswordPanel({ created }: { created: CreatedTenantUser }) {
-  const { t } = useLocale();
-  const [copied, setCopied] = useState(false);
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(created.temporary_password);
-      setCopied(true);
-    } catch {
-      setCopied(false);
-    }
-  };
-
-  return (
-    <div className="space-y-4">
-      <Alert>
-        <KeyRound aria-hidden="true" />
-        <AlertTitle>{t("tenantUsers.create.successTitle", { name: created.user.name })}</AlertTitle>
-        <AlertDescription>{t("tenantUsers.create.temporaryPasswordNotice")}</AlertDescription>
-      </Alert>
-      <div className="space-y-1">
-        <p className="text-sm font-medium">{t("tenantUsers.create.temporaryPassword")}</p>
-        <div className="flex items-center gap-2">
-          <code
-            data-testid="temporary-password"
-            className="flex-1 rounded-md border bg-muted px-3 py-2 font-mono text-sm break-all select-all"
-          >
-            {created.temporary_password}
-          </code>
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            onClick={copy}
-            aria-label={t("tenantUsers.create.copy")}
-          >
-            {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-          </Button>
-        </div>
-        <p aria-live="polite" className="text-xs text-muted-foreground">
-          {copied ? t("tenantUsers.create.copied") : t("tenantUsers.create.shownOnce")}
-        </p>
-      </div>
-    </div>
-  );
-}
 
 export function CreateUserDialog() {
   const { t } = useLocale();
@@ -131,7 +84,10 @@ export function CreateUserDialog() {
 
           {created ? (
             <>
-              <TemporaryPasswordPanel created={created} />
+              <TemporaryPasswordPanel
+                title={t("tenantUsers.create.successTitle", { name: created.user.name })}
+                password={created.temporary_password}
+              />
               <DialogFooter>
                 <Button type="button" onClick={close}>
                   {t("tenantUsers.create.done")}

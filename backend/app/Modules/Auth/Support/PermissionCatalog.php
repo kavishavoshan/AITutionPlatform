@@ -25,6 +25,12 @@ final class PermissionCatalog
             'classes.view' => 'View authorized classes',
             'classes.manage' => 'Manage authorized classes',
 
+            // Tenant-wide academic administration: registering students,
+            // managing subjects and classes, assigning tutors and enrolling
+            // students. Tutors hold students.* and classes.* only for the
+            // classes assigned to them (see ClassroomAccess).
+            'academics.administer' => 'Administer students, subjects, classes, tutor assignments and enrollments across the tenant',
+
             'examinations.view' => 'View authorized examinations',
             'examinations.manage' => 'Manage examinations',
 
@@ -46,6 +52,7 @@ final class PermissionCatalog
             'ai_usage.view' => 'View tenant AI usage',
             'ai_credentials.manage' => 'Manage tenant AI credentials',
 
+            'student.classes.view' => 'View own enrolled classes',
             'student.examinations.view' => 'View assigned examinations',
             'student.submissions.create' => 'Create own submissions',
             'student.submissions.view' => 'View own submissions',
@@ -88,6 +95,7 @@ final class PermissionCatalog
                 'tenant.settings.manage',
                 'tenant.users.view',
                 'tenant.users.manage',
+                'academics.administer',
                 'ai_usage.view',
                 'ai_credentials.manage',
             ],
@@ -95,6 +103,7 @@ final class PermissionCatalog
             RoleCode::Tutor => $tutorPermissions,
 
             RoleCode::Student => [
+                'student.classes.view',
                 'student.examinations.view',
                 'student.submissions.create',
                 'student.submissions.view',

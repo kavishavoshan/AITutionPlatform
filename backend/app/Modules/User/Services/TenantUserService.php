@@ -13,6 +13,7 @@ use App\Modules\Auth\Support\TemporaryPassword;
 use App\Modules\Tenant\Enums\MembershipStatus;
 use App\Modules\Tenant\Services\ActorAuthorization;
 use App\Modules\Tenant\Services\TenantContext;
+use App\Support\Accounts\EmailCheckBudget;
 use App\Support\Audit\AuditLogger;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Query\Builder;
@@ -42,6 +43,7 @@ final class TenantUserService
         private readonly RoleAssignmentService $roles,
         private readonly ActorAuthorization $actor,
         private readonly AuditLogger $audit,
+        private readonly EmailCheckBudget $emailChecks,
     ) {}
 
     /**
@@ -120,6 +122,10 @@ final class TenantUserService
     {
         $role = $this->assignableRole($input['role']);
         $temporaryPassword = TemporaryPassword::generate();
+
+        // Same per-tenant budget as student registration and imports, so
+        // this endpoint cannot be used to bypass the enumeration limit.
+        $this->emailChecks->consume(1, 'tenant.user.create');
 
         try {
             $membershipPublicId = DB::transaction(function () use ($input, $role, $temporaryPassword): string {
@@ -352,11 +358,15 @@ final class TenantUserService
                 );
             }
 
+            $current = $this->rolesFor([$membership->id])[$membership->id] ?? [];
+
+            // Student status and membership status change together in the
+            // student module (AIT-021).
+            $this->assertNotStudentMembership($current);
+
             if (! $membership->isActive()) {
                 return;
             }
-
-            $current = $this->rolesFor([$membership->id])[$membership->id] ?? [];
 
             if (in_array(RoleCode::TenantOwner->value, $current, true)) {
                 $this->assertNotLastActiveOwner($membership);
@@ -388,6 +398,8 @@ final class TenantUserService
             $this->lockTenant();
             $this->actor->assertStillAllowed('tenant.users.manage');
             $membership = $this->findMembership($membershipPublicId, lock: true);
+
+            $this->assertNotStudentMembership($this->rolesFor([$membership->id])[$membership->id] ?? []);
 
             if ($membership->isActive()) {
                 return;
@@ -433,7 +445,8 @@ final class TenantUserService
 
     /**
      * Student memberships are managed by the student module; tenant
-     * administrators must not mix owner or tutor roles into them.
+     * administrators must not mix owner or tutor roles into them, and their
+     * status changes only together with the student record.
      *
      * @param  list<string>  $roles
      */

@@ -266,6 +266,22 @@ describe("Tenant user detail", () => {
     return renderWithContext(<TenantUserDetailPage />);
   }
 
+  it("sends student memberships to the student module instead of offering staff actions", async () => {
+    renderDetail(
+      makeTenantUser({ name: "Student Nimal", roles: ["student"], tutor_profile: null }),
+    );
+
+    expect(
+      await screen.findByText("Student accounts are managed from the Students page."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Students" })).toHaveAttribute(
+      "href",
+      "/t/alpha-tuition/owner/students",
+    );
+    expect(screen.queryByRole("button", { name: /disable/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+  });
+
   it("confirms before disabling access and sends the reason", async () => {
     const actor = userEvent.setup();
     const target = makeTenantUser({ name: "Kamala Silva" });
