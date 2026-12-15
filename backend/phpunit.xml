@@ -31,6 +31,14 @@
 
     <env name="MAIL_MAILER" value="array"/>
     <env name="QUEUE_CONNECTION" value="sync"/>
+    <!-- Tests never call a paid AI service. -->
+    <env name="AI_PROVIDER" value="fake" force="true"/>
+    <env name="AI_FAKE_PROVIDER_ALLOWED" value="true" force="true"/>
+    <env name="AI_ALLOW_PLATFORM_KEY" value="false" force="true"/>
+    <env name="GEMINI_API_KEY" value="" force="true"/>
+    <!-- Test-only scanner (refused outside the testing environment). -->
+    <env name="ACADEMIC_FILES_SCANNER" value="fake" force="true"/>
+    <env name="ACADEMIC_FILES_SCAN_REQUIRED" value="true" force="true"/>
     <env name="SESSION_DRIVER" value="array"/>
     <env name="TELESCOPE_ENABLED" value="false"/>
     <env name="PULSE_ENABLED" value="false"/>

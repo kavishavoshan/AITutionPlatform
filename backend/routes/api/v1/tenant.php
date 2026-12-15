@@ -1,7 +1,11 @@
 <?php
 
+use App\Modules\AI\Settings\AiSettingsController;
 use App\Modules\Classroom\Controllers\ClassroomController;
 use App\Modules\Classroom\Controllers\SubjectController;
+use App\Modules\Examination\Controllers\ExamController;
+use App\Modules\Files\Controllers\ExamFileController;
+use App\Modules\MarkingScheme\Controllers\MarkingSchemeController;
 use App\Modules\Student\Controllers\StudentController;
 use App\Modules\Student\Controllers\StudentImportController;
 use App\Modules\Tenant\Controllers\TenantSettingsController;
@@ -37,6 +41,23 @@ Route::prefix('tenants/{tenantSlug}')
         Route::patch('/settings', [TenantSettingsController::class, 'update'])
             ->middleware('permission.tenant:tenant.settings.manage')
             ->name('settings.update');
+
+        /*
+         * Tenant AI configuration and credentials (owner only). Key values
+         * are write-only: responses never include them.
+         */
+        Route::get('/ai-settings', [AiSettingsController::class, 'show'])
+            ->middleware('permission.tenant:ai_credentials.manage')
+            ->name('ai-settings.show');
+        Route::patch('/ai-settings', [AiSettingsController::class, 'update'])
+            ->middleware('permission.tenant:ai_credentials.manage')
+            ->name('ai-settings.update');
+        Route::put('/ai-settings/credential', [AiSettingsController::class, 'replaceCredential'])
+            ->middleware(['permission.tenant:ai_credentials.manage', 'throttle:ai-credentials'])
+            ->name('ai-settings.credential.replace');
+        Route::delete('/ai-settings/credential', [AiSettingsController::class, 'removeCredential'])
+            ->middleware(['permission.tenant:ai_credentials.manage', 'throttle:ai-credentials'])
+            ->name('ai-settings.credential.remove');
 
         Route::get('/users', [TenantUserController::class, 'index'])
             ->middleware('permission.tenant:tenant.users.view')
@@ -217,4 +238,71 @@ Route::prefix('tenants/{tenantSlug}')
         Route::get('/my/classes', [ClassroomController::class, 'mine'])
             ->middleware('permission.tenant:student.classes.view')
             ->name('my.classes');
+        /*
+         * Examinations (AIT-023), examination files (AIT-024) and marking
+         * schemes with AI-assisted extraction (AIT-025). Access is limited to
+         * examinations of classes the actor may see (ExamAccess); students
+         * have none of these permissions.
+         */
+        Route::get('/exams', [ExamController::class, 'index'])
+            ->middleware('permission.tenant:examinations.view')
+            ->name('exams.index');
+
+        Route::post('/exams', [ExamController::class, 'store'])
+            ->middleware('permission.tenant:examinations.manage')
+            ->name('exams.store');
+
+        Route::prefix('exams/{examPublicId}')
+            ->where(['examPublicId' => $ulid])
+            ->name('exams.')
+            ->group(function () use ($ulid): void {
+                Route::get('/', [ExamController::class, 'show'])
+                    ->middleware('permission.tenant:examinations.view')->name('show');
+                Route::patch('/', [ExamController::class, 'update'])
+                    ->middleware('permission.tenant:examinations.manage')->name('update');
+                Route::patch('/version', [ExamController::class, 'updateVersion'])
+                    ->middleware('permission.tenant:examinations.manage')->name('version.update');
+                Route::put('/questions', [ExamController::class, 'replaceQuestions'])
+                    ->middleware('permission.tenant:examinations.manage')->name('questions.replace');
+
+                foreach (['mark-ready' => 'markReady', 'publish' => 'publish', 'close' => 'close', 'archive' => 'archive', 'revise' => 'revise'] as $path => $method) {
+                    Route::post('/'.$path, [ExamController::class, $method])
+                        ->middleware('permission.tenant:examinations.manage')->name($path);
+                }
+
+                Route::post('/files', [ExamFileController::class, 'store'])
+                    ->middleware(['permission.tenant:examinations.manage', 'throttle:exam-file-upload'])->name('files.store');
+                Route::get('/files/{filePublicId}', [ExamFileController::class, 'download'])
+                    ->where('filePublicId', $ulid)
+                    ->middleware('permission.tenant:examinations.view')->name('files.download');
+                Route::delete('/files/{filePublicId}', [ExamFileController::class, 'destroy'])
+                    ->where('filePublicId', $ulid)
+                    ->middleware('permission.tenant:examinations.manage')->name('files.destroy');
+
+                Route::get('/marking-schemes', [MarkingSchemeController::class, 'index'])
+                    ->middleware('permission.tenant:marking_schemes.view')->name('marking-schemes.index');
+                Route::post('/marking-schemes', [MarkingSchemeController::class, 'store'])
+                    ->middleware('permission.tenant:marking_schemes.manage')->name('marking-schemes.store');
+                Route::get('/rubric-extractions', [MarkingSchemeController::class, 'extractions'])
+                    ->middleware('permission.tenant:marking_schemes.view')->name('rubric-extractions.index');
+                Route::post('/rubric-extractions', [MarkingSchemeController::class, 'requestExtraction'])
+                    ->middleware(['permission.tenant:marking_schemes.manage', 'throttle:ai-extraction'])->name('rubric-extractions.store');
+                Route::get('/rubric-extractions/{extractionPublicId}', [MarkingSchemeController::class, 'extraction'])
+                    ->where('extractionPublicId', $ulid)
+                    ->middleware('permission.tenant:marking_schemes.view')->name('rubric-extractions.show');
+
+                Route::prefix('marking-schemes/{schemePublicId}')
+                    ->where(['schemePublicId' => $ulid])
+                    ->name('marking-schemes.')
+                    ->group(function (): void {
+                        Route::get('/', [MarkingSchemeController::class, 'show'])
+                            ->middleware('permission.tenant:marking_schemes.view')->name('show');
+                        Route::put('/', [MarkingSchemeController::class, 'update'])
+                            ->middleware('permission.tenant:marking_schemes.manage')->name('update');
+                        Route::delete('/', [MarkingSchemeController::class, 'destroy'])
+                            ->middleware('permission.tenant:marking_schemes.manage')->name('destroy');
+                        Route::post('/approve', [MarkingSchemeController::class, 'approve'])
+                            ->middleware('permission.tenant:marking_schemes.approve')->name('approve');
+                    });
+            });
     });

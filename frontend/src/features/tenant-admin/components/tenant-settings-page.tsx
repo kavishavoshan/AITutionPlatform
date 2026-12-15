@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { AiSettingsSection } from "@/features/ai/components/ai-settings-section";
 import { useTenantPermission } from "@/features/auth/components/active-tenant-provider";
 import { MutationError } from "@/features/tenant-admin/components/mutation-feedback";
 import { useFieldError } from "@/features/tenant-admin/components/use-field-error";
@@ -561,6 +562,7 @@ function PlatformInfoSection({ settings }: { settings: TenantSettings }) {
 export function TenantSettingsPage() {
   const { t } = useLocale();
   const canManage = useTenantPermission("tenant.settings.manage");
+  const canManageAi = useTenantPermission("ai_credentials.manage");
   const settings = useTenantSettings();
 
   let content: ReactNode;
@@ -590,6 +592,7 @@ export function TenantSettingsPage() {
         <PreferencesSection settings={settings.data} canManage={canManage} />
         <PublicationSection settings={settings.data} canManage={canManage} />
         <UploadSection settings={settings.data} canManage={canManage} />
+        {canManageAi && <AiSettingsSection />}
         <PlatformInfoSection settings={settings.data} />
       </div>
     );

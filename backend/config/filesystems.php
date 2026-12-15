@@ -30,6 +30,22 @@ return [
 
     'disks' => [
 
+        /*
+         * AIT-024 private academic files (question papers, model answers and,
+         * later, student submissions). Never publicly served: 'serve' is false
+         * and files are only streamed by authorized API endpoints. Production
+         * may switch to an S3-compatible private bucket by changing
+         * ACADEMIC_FILES_DISK to a disk such as 's3' with private visibility.
+         */
+        'academic' => [
+            'driver' => 'local',
+            'root' => env('ACADEMIC_FILES_ROOT', storage_path('app/private/academic')),
+            'visibility' => 'private',
+            'serve' => false,
+            'throw' => true,
+            'report' => false,
+        ],
+
         'local' => [
             'driver' => 'local',
             'root' => storage_path('app/private'),

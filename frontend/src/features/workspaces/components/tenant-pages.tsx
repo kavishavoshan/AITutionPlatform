@@ -107,17 +107,18 @@ function ModuleFrame({ children }: { children: ReactNode }) {
   return <PageContainer>{children}</PageContainer>;
 }
 
-export function TenantModulePage() {
+export function TenantModulePage({ moduleSlug }: { moduleSlug?: string } = {}) {
   const { t } = useLocale();
   const context = useActiveTenant();
   const workspace = useTenantWorkspaceParam();
   const params = useParams<{ module: string }>();
+  const slug = moduleSlug ?? params.module;
 
   if (!context || !workspace) {
     return null;
   }
 
-  const workspaceModule = findTenantModule(workspace, params.module);
+  const workspaceModule = findTenantModule(workspace, slug);
   const dashboardHref = tenantWorkspacePath(context.tenant.slug, workspace);
   const backLink = (
     <Link href={dashboardHref} className={buttonVariants({ variant: "outline" })}>

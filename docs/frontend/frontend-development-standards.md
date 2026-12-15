@@ -381,6 +381,16 @@ and authorization controls.
   spreadsheet formulas.
 - Capture a confirmation dialog's action when it opens.
 
+### 18c. Examinations, files and marking schemes (AIT-023..025)
+
+- Marks are decimal strings; use `lib/marks.ts` (integer thousandths) for totals and comparisons, never `Number` arithmetic on marks.
+- Private files are fetched with the session as Blobs (`fetchExamFile`); never build or display storage URLs and always revoke object URLs.
+- Marking scheme saves must send the `lock_version` that was loaded and handle `STALE_SCHEME` without discarding the page.
+- Mark AI-suggested content distinctly and never approve automatically.
+- Only files with `usable: true` may be previewed or downloaded; show pending/rejected/not-scanned states and poll only while files are pending.
+- Label output of the test provider (`is_test_provider`, scheme `ai_provider === "fake"`) as not real AI.
+- Secrets (AI keys) are write-only: password inputs, cleared from component state on submit, mutation state reset when the request ends, never rendered (only the last four characters from the server), never placed in query caches or browser storage.
+
 ## 19. Environment Configuration
 
 Public frontend configuration is validated using Zod.

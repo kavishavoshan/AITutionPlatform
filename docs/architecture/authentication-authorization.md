@@ -79,6 +79,10 @@ assigned classes and those classes' actively enrolled students; see
 docs/architecture/student-classroom-management.md. Existing databases must
 re-run `AuthorizationSeeder` to receive the new permissions.
 
+AIT-023..025 add no permissions: examinations use `examinations.view/manage`,
+marking schemes `marking_schemes.view/manage/approve`, always combined with
+classroom access (docs/architecture/examination-marking-schemes.md).
+
 A user may belong to multiple tenants and have different
 roles in each tenant.
 
